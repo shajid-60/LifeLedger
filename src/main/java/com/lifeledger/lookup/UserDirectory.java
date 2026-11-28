@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * User questions (M1's users / user_roles tables).
+ * User questions, implemented by {@link UserDirectoryAdapter} on top of M1's {@code UserService}.
  */
 public interface UserDirectory {
 

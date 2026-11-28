@@ -38,3 +38,7 @@ lifeledger:
   jwt:
     secret: ${JWT_SECRET:}
     expiration: ${JWT_EXPIRATION:PT1H}
+  # Optional: creates the first ADMIN at startup if no account with this email exists (prod)
+  admin:
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}

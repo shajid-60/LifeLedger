@@ -6,6 +6,7 @@ A digital product passport for laptops and desktops. Every device gets a public 
 - **Approved repair shops** add service records (repairs, maintenance, inspections) with the parts used.
 - **Buyers** view the full history of a device shared with them and accept transfers.
 - **Admins** approve repair shops, manage users and read the audit log.
+- **Anyone** can scan a device's QR code and see its public passport without an account.
 
 ## Tech stack
 
@@ -93,6 +94,16 @@ Design patterns: Strategy and Registry (product validation, M2), **State** (owne
 | `POST /auth/login` → `accessToken` (JWT, 1 h) | Public |
 | `POST /auth/logout` | Logged in: the token is revoked |
 | `GET /auth/me`, `PUT /auth/me` (name; password with `currentPassword` + `newPassword`) | Logged in |
+| `POST /repair-shops` (body `name`, `address`, `licenceNo`) | SELLER, BUYER: applies, status PENDING |
+| `GET /repair-shops?search=`, `GET /repair-shops/{id}` | Public: approved shops only |
+| `GET /repair-shops/me` | Your own shop and its status |
+| `PUT /repair-shops/{id}` | The shop's manager (PENDING or APPROVED) |
+| `DELETE /repair-shops/{id}` | ADMIN: suspends the shop and removes REPAIR_SHOP |
+| `GET /admin/users?search=&role=&enabled=` | ADMIN |
+| `PATCH /admin/users/{id}/status` (`{"enabled": false}`), `PUT /admin/users/{id}/roles` (`{"roles": [...]}`) | ADMIN |
+| `GET /admin/repair-shops?status=PENDING` | ADMIN: review queue |
+| `POST /admin/repair-shops/{id}/approve`, `POST /admin/repair-shops/{id}/reject` (optional `{"reason": ...}`) | ADMIN |
+| `GET /admin/audit-events?actorId=&entityType=&entityId=&action=&from=&to=` | ADMIN |
 
 ### Security rules
 
@@ -101,6 +112,13 @@ Design patterns: Strategy and Registry (product validation, M2), **State** (owne
 - 401 and 403 from the filter chain are ProblemDetail JSON, like every other error. Login says only "Invalid email or password", and an unknown email takes as long to reject as a wrong password.
 - Passwords are BCrypt-hashed and need 8-72 characters with a letter and a digit. Emails are stored lower-case. Expired revoked-token rows are purged hourly.
 - `JWT_SECRET` must be at least 32 characters. The app refuses to start otherwise.
+
+### Repair shops, admin and audit
+
+- **Shop life cycle:** PENDING → APPROVED (the manager gets REPAIR_SHOP) → SUSPENDED (the role is removed; an admin can approve again). PENDING → REJECTED, after which the applicant may apply again with new details. Any other step is **409**. Each user manages at most one shop, and licence numbers are unique (stored upper-case).
+- Admins can't disable themselves or remove their own ADMIN role. Role changes never add or remove REPAIR_SHOP, because shop approval controls it.
+- **Audit log (Observer pattern):** `AuditEventListener` stores every `AuditableEvent` published by M1, M2 and M3 in `audit_events`. It runs only after the change commits, so failed requests leave no row, and it writes in its own transaction.
+- **First admin in production:** set `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If no account with that email exists, it is created at startup with the ADMIN role. Locally, the demo seed already has admin@lifeledger.dev.
 
 ## M2: product and passport
 
@@ -176,8 +194,8 @@ M3 reads data owned by M1 and M2 through small interfaces in `com.lifeledger.loo
 |---|---|
 | `ProductDirectory` (find, `hasActiveAccessGrant`, `changeOwner`, `revokeAllAccessGrants`) | M2: `ProductService`, `AccessGrantService` |
 | `WarrantyDirectory` | M2: `WarrantyService` |
-| `UserDirectory` | Plain SQL until M1 provides a user service |
-| `RepairShopDirectory.findApprovedShopIdByManager` | Plain SQL; switch to `RepairShopQueryService` (M1) |
+| `UserDirectory` | M1: `UserService` |
+| `RepairShopDirectory` | M1: `RepairShopQueryService` (`RepairShopService`) |
 
 M3 also offers:
 

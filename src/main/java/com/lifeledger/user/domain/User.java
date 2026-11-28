@@ -74,6 +74,19 @@ public class User extends BaseEntity {
         this.passwordHash = Objects.requireNonNull(passwordHash);
     }
 
+    /** @return true if the role was added, false if the user already had it */
+    public boolean addRole(Role role) {
+        if (hasRole(role.getName())) {
+            return false;
+        }
+        return roles.add(role);
+    }
+
+    /** @return true if the role was removed */
+    public boolean removeRole(RoleName roleName) {
+        return roles.removeIf(role -> role.getName() == roleName);
+    }
+
     public void replaceRoles(Set<Role> newRoles) {
         roles.clear();
         roles.addAll(newRoles);

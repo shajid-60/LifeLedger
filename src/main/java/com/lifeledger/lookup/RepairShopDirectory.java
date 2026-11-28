@@ -5,8 +5,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Repair-shop questions (M1's repair_shops table). Mirrors {@code RepairShopQueryService};
- * delegate to it once M1 provides the implementation.
+ * Repair-shop questions, implemented by {@link RepairShopDirectoryAdapter} on top of M1's
+ * {@code RepairShopQueryService}.
  */
 public interface RepairShopDirectory {
 
