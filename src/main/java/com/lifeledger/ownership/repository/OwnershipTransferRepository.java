@@ -21,6 +21,9 @@ public interface OwnershipTransferRepository extends JpaRepository<OwnershipTran
     @Query("SELECT t FROM OwnershipTransfer t WHERE t.id = :id")
     Optional<OwnershipTransfer> findByIdForUpdate(@Param("id") Long id);
 
+    /** Any transfer at all, whatever its status; M2 archives instead of deleting such products. */
+    boolean existsByProductId(Long productId);
+
     boolean existsByProductIdAndStatusIn(Long productId, Collection<TransferStatus> statuses);
 
     Page<OwnershipTransfer> findByToUserId(Long toUserId, Pageable pageable);

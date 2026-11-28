@@ -3,7 +3,8 @@ package com.lifeledger.lookup;
 import java.util.Optional;
 
 /**
- * Product questions and the owner change done when a transfer completes (M2's tables).
+ * Product questions and the owner change done when a transfer completes. Implemented by
+ * {@link ProductDirectoryAdapter} on top of M2's services.
  */
 public interface ProductDirectory {
 
@@ -12,9 +13,9 @@ public interface ProductDirectory {
     /** True if the user holds a grant for the product that is neither revoked nor expired. */
     boolean hasActiveAccessGrant(Long productId, Long userId);
 
-    /** Sets products.owner_id. Replace with {@code ProductService.changeOwner} once M2 merges it. */
+    /** Sets the product's owner ({@code ProductService.changeOwner}). */
     void changeOwner(Long productId, Long newOwnerId);
 
-    /** Revokes every open access grant. Replace with {@code AccessGrantService.revokeAll}. */
+    /** Revokes every open access grant ({@code AccessGrantService.revokeAll}). */
     int revokeAllAccessGrants(Long productId);
 }
