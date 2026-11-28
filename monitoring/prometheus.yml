@@ -1,0 +1,10 @@
+# Prometheus scrape config for docker compose --profile monitoring.
+# The app must allow anonymous GET /actuator/prometheus (M1's SecurityConfig permits it).
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: lifeledger
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["app:8080"]

@@ -37,5 +37,29 @@ services:
       # Host port is configurable in case 8080 is taken (e.g. by Oracle XE)
       - "${APP_PORT:-8080}:8080"
 
+  # ---- Monitoring (bonus), only with:  docker compose --profile monitoring up --build
+  # Prometheus: http://localhost:9090   Grafana: http://localhost:3000 (admin / admin)
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["monitoring"]
+    depends_on:
+      - app
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    profiles: ["monitoring"]
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"
+
 volumes:
   pgdata:

@@ -79,7 +79,8 @@ Example error:
 | PartController | `GET /parts` | Authenticated | Part catalogue |
 | PartController | `POST /parts` | REPAIR_SHOP, ADMIN | Add a part |
 | OwnershipController | `POST /ownership-transfers` | SELLER (current owner) | `productId`, `recipientEmail` → PENDING |
-| OwnershipController | `GET /ownership-transfers?direction=incoming\|outgoing` | Authenticated | Own transfers only |
+| OwnershipController | `GET /ownership-transfers?direction=incoming\|outgoing` | Authenticated | Own transfers only; both directions when omitted |
+| OwnershipController | `GET /ownership-transfers/{id}` | Sender, recipient, ADMIN | One transfer |
 | OwnershipController | `POST /ownership-transfers/{id}/accept`, `POST /ownership-transfers/{id}/reject` | Recipient | |
 | OwnershipController | `POST /ownership-transfers/{id}/cancel`, `POST /ownership-transfers/{id}/complete` | Sender | Complete runs in one transaction |
 | OwnershipController | `GET /products/{id}/ownership-history` | Owner, share holder, ADMIN | |
@@ -155,7 +156,7 @@ Errors: not the current owner → `403`; transfer to self → `400`; the product
 
 `GET /products/{id}/ownership-history` → `[{ "owner": { "id": 3, "name": "Seller One" }, "ownedFrom": "...", "ownedTo": null }]`
 
-`GET /products/{id}/timeline` → events sorted by date, newest first:
+`GET /products/{id}/timeline` → events sorted by date, newest first. SERVICE and WARRANTY events are dated at the start of the service or warranty-start day (UTC). The list also includes an OWNERSHIP "Product registered" event at the product's creation time:
 
 ```json
 [
