@@ -23,10 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Access grants and both passport views, including the hand-over to M3's ownership transfer.
- *
- * <p>The public endpoints are called as a logged-in stranger here: until M1's SecurityConfig
- * marks {@code /api/v1/passport/*} and {@code /api/v1/categories} as permitAll, Spring Boot's
- * default security requires a login for every request.
+ * Anonymous access to the public passport is checked in {@code SecurityRulesTest}.
  */
 class PassportApiTest extends AbstractIntegrationTest {
 

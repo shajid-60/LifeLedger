@@ -52,6 +52,21 @@ Example error:
 | AdminController | `POST /admin/repair-shops/{id}/approve`, `POST /admin/repair-shops/{id}/reject` | ADMIN | Approve grants REPAIR_SHOP |
 | AdminController | `GET /admin/audit-events` | ADMIN | Filter by actor, entity, date |
 
+### M1 request and response shapes
+
+`POST /auth/register`: `{ "name": "Seller One", "email": "seller@example.com", "password": "Secret123", "role": "SELLER" }` → `201`, `Location: /api/v1/auth/me`, body `{ "id", "name", "email", "roles": ["SELLER"], "enabled": true, "createdAt" }`. Duplicate email → `409`; role other than SELLER/BUYER, or a password without a letter and a digit or shorter than 8 → `400`.
+
+`POST /auth/login`: `{ "email": "seller@example.com", "password": "Secret123" }` → `200`:
+
+```json
+{ "accessToken": "eyJhbGciOiJIUzI1NiJ9...", "tokenType": "Bearer", "expiresIn": 3600,
+  "expiresAt": "2026-11-28T11:15:30Z", "user": { "id": 3, "name": "Seller One", "email": "seller@example.com", "roles": ["SELLER"], "enabled": true, "createdAt": "..." } }
+```
+
+Wrong email or password → `401` ("Invalid email or password"); correct password on a disabled account → `403`.
+
+`POST /auth/logout` (with the token) → `204`; the token is rejected afterwards. `PUT /auth/me`: `{ "name": "New Name", "currentPassword": "Secret123", "newPassword": "Another456" }` (the password fields are optional, but `newPassword` needs `currentPassword`; a wrong current password → `400`).
+
 ## Member 2 — Product & Passport
 
 | Controller | Method and path | Access | Notes |
