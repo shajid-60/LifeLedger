@@ -65,6 +65,12 @@ Loaded by `src/main/resources/db/seed/R__m3_demo_seed.sql` in the `dev` profile 
 
 To load the demo data in another environment, set `SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/seed`.
 
+### Trying the API
+
+1. `POST /api/v1/auth/login` with `{"email": "seller@lifeledger.dev", "password": "Demo@1234"}`.
+2. Copy `accessToken` from the response.
+3. In Swagger UI click **Authorize** and paste the token, or send `Authorization: Bearer <accessToken>`.
+
 ## Architecture
 
 A layered monolith, packaged by feature: controller → service → repository, DTOs at the edge, and entities never leave the service layer. Details and diagrams are in [docs/architecture.md](docs/architecture.md), [docs/erd.md](docs/erd.md) (15 tables) and [docs/use-case.md](docs/use-case.md). The full REST API is in [docs/api-contract.md](docs/api-contract.md).
@@ -76,6 +82,25 @@ A layered monolith, packaged by feature: controller → service → repository, 
 | M3 Service history & ownership | Majharul Shajid | `servicerecord`, `ownership`, `lookup` |
 
 Design patterns: Strategy and Registry (product validation, M2), **State** (ownership transfers, M3), Observer (audit events), Chain of Responsibility (security filters), Builder, Repository, and DTO + Mapper.
+
+## M1: identity and security
+
+### Endpoints (`/api/v1`)
+
+| Method and path | Who |
+|---|---|
+| `POST /auth/register` (body `name`, `email`, `password`, `role`: SELLER or BUYER) | Public |
+| `POST /auth/login` → `accessToken` (JWT, 1 h) | Public |
+| `POST /auth/logout` | Logged in: the token is revoked |
+| `GET /auth/me`, `PUT /auth/me` (name; password with `currentPassword` + `newPassword`) | Logged in |
+
+### Security rules
+
+- **Stateless JWT (HS256):** the token carries the user id, email, roles and a random `jti`. `JwtAuthenticationFilter`, one link in the security filter chain, checks the signature, expiry and the `revoked_tokens` list. It then re-reads the user, so a disabled account is locked out immediately and new roles (such as REPAIR_SHOP after approval) apply without logging in again.
+- **Public:** register, login, `GET /categories`, `GET /passport/{code}` (not `/full`), `GET /repair-shops`, Swagger UI, `/actuator/health`, `/info` and `/prometheus`. `/api/v1/admin/**` is ADMIN only. Everything else needs a token. Per-action rules (owner, approved shop) live in the services.
+- 401 and 403 from the filter chain are ProblemDetail JSON, like every other error. Login says only "Invalid email or password", and an unknown email takes as long to reject as a wrong password.
+- Passwords are BCrypt-hashed and need 8-72 characters with a letter and a digit. Emails are stored lower-case. Expired revoked-token rows are purged hourly.
+- `JWT_SECRET` must be at least 32 characters. The app refuses to start otherwise.
 
 ## M2: product and passport
 
@@ -105,8 +130,6 @@ Design patterns: Strategy and Registry (product validation, M2), **State** (owne
 - Public passport labels: `VERIFIED_SERVICE_HISTORY` / `NO_SERVICE_HISTORY`, `HAS_VOIDED_RECORDS`, `UNDER_WARRANTY` / `WARRANTY_EXPIRED`, `ARCHIVED`.
 - Registering a product publishes `ProductRegisteredEvent`. M3's listener opens the first `ownership_history` row in the same transaction. Every change publishes an `AuditableEvent`.
 - `lifeledger.passport.base-url` (optional) sets the address the QR code points to, for example a frontend. When it's empty, the QR points to this API's `/api/v1/passport/{code}`.
-
-**For M1's SecurityConfig:** `GET /api/v1/categories` and `GET /api/v1/passport/*` (not `/full`) must be `permitAll`. Until then, Spring Boot's default security asks for a login on them too.
 
 ## M3: service history and ownership
 
@@ -161,7 +184,7 @@ M3 also offers:
 - `OwnershipHistoryService.recordInitialOwner(productId, ownerId, since)`, called by a listener on M2's `ProductRegisteredEvent`.
 - `ServiceRecordQueryService.summariesForProduct`, `countActive` and `hasHistory`, used by the public passport and by "archive instead of delete".
 
-M3 reads the caller from `CurrentUserProvider`, so the endpoints work once M1's JWT filter puts an `AuthenticatedUser` into the security context. Until then, only the tests can call them.
+M2 and M3 read the caller from `CurrentUserProvider`, which returns the `AuthenticatedUser` that M1's JWT filter puts into the security context.
 
 ## Monitoring (bonus)
 
@@ -169,7 +192,7 @@ M3 reads the caller from `CurrentUserProvider`, so the endpoints work once M1's 
 docker compose --profile monitoring up --build
 ```
 
-Prometheus (http://localhost:9090) scrapes `/actuator/prometheus`, and Grafana (http://localhost:3000, `admin` / `admin`) has Prometheus pre-configured as its data source. M1's security config must allow anonymous `GET /actuator/prometheus` for scraping to work.
+Prometheus (http://localhost:9090) scrapes `/actuator/prometheus`, and Grafana (http://localhost:3000, `admin` / `admin`) has Prometheus pre-configured as its data source. `/actuator/prometheus` needs no login, so Prometheus can scrape it.
 
 ## Team workflow
 

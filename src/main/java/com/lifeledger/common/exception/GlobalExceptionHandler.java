@@ -10,6 +10,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -55,6 +57,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthenticationCredentialsNotFoundException.class)
     public ProblemDetail handleUnauthenticated(AuthenticationCredentialsNotFoundException ex) {
         return problem(HttpStatus.UNAUTHORIZED, "Authentication is required");
+    }
+
+    /** Wrong email or password at login; deliberately does not say which. */
+    @ExceptionHandler(BadCredentialsException.class)
+    public ProblemDetail handleBadCredentials(BadCredentialsException ex) {
+        return problem(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+    }
+
+    /** Correct password, but an admin has disabled the account. */
+    @ExceptionHandler(DisabledException.class)
+    public ProblemDetail handleDisabled(DisabledException ex) {
+        return problem(HttpStatus.FORBIDDEN, "This account has been disabled");
     }
 
     @ExceptionHandler(BusinessRuleException.class)
