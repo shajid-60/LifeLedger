@@ -58,7 +58,7 @@ Example error:
 |---|---|---|---|
 | CategoryController | `GET /categories` | Public | LAPTOP, DESKTOP |
 | ProductController | `POST /products` | SELLER | Strategy validates by category; generates `public_code` |
-| ProductController | `GET /products?search=&category=` | SELLER | Own products, paged |
+| ProductController | `GET /products?search=&category=&status=` | Authenticated | Own products, paged |
 | ProductController | `GET /products/{id}`, `PUT /products/{id}` | Owner, ADMIN | |
 | ProductController | `DELETE /products/{id}` | Owner | Deletes if no history, otherwise archives |
 | ProductController | `GET /products/{id}/qr` | Owner | `image/png` QR pointing to the public passport URL |
@@ -67,6 +67,67 @@ Example error:
 | PassportController | `POST /products/{id}/access-grants`, `GET /products/{id}/access-grants`, `DELETE /products/{id}/access-grants/{grantId}` | Owner | Share full history with a BUYER by email |
 | PassportController | `GET /passport/{publicCode}` | Public | Limited view: model, category, record count and dates, verification labels; no serial, no owner |
 | PassportController | `GET /passport/{publicCode}/full` | BUYER with active grant, owner, ADMIN | Full history |
+
+### M2 request and response shapes
+
+`POST /products`
+
+```json
+{ "categoryCode": "LAPTOP", "serialNumber": "CN-0XPS13-2024-7781", "brand": "Dell", "model": "XPS 13 9340", "purchaseDate": "2024-03-10" }
+```
+
+Response `201`, `Location: /api/v1/products/5`:
+
+```json
+{
+  "id": 5,
+  "publicCode": "LL7K2M9QXH4R",
+  "category": { "id": 1, "code": "LAPTOP", "name": "Laptop" },
+  "serialNumber": "CN-0XPS13-2024-7781",
+  "brand": "Dell",
+  "model": "XPS 13 9340",
+  "purchaseDate": "2024-03-10",
+  "status": "ACTIVE",
+  "ownerId": 3,
+  "createdAt": "2026-11-28T10:15:30Z",
+  "updatedAt": "2026-11-28T10:15:30Z"
+}
+```
+
+Errors: not a SELLER → `403`; a category rule broken (serial format, purchase date too early) or unknown category → `400` listing every problem in `detail`; the same brand and serial already registered → `409`. `PUT /products/{id}` takes the same body without `categoryCode`; an archived product → `409`. `DELETE` → `204`, whether the product was deleted or archived.
+
+`POST /products/{id}/warranties`: `{ "provider": "Dell Premium Care", "startDate": "2024-03-10", "endDate": "2027-03-10", "terms": "Parts and labour" }` → `201` with `id`, `productId`, the fields above, `active` (today is inside the period) and `createdAt`. `endDate` not after `startDate` → `400` (`errors.endAfterStart`).
+
+`POST /products/{id}/access-grants`: `{ "granteeEmail": "buyer@example.com", "expiresAt": "2026-12-28T00:00:00Z" }`. `expiresAt` is optional: 30 days by default, at most 365.
+
+```json
+{ "id": 4, "productId": 5, "grantee": { "id": 7, "name": "Buyer One", "email": "buyer@example.com" },
+  "expiresAt": "2026-12-28T00:00:00Z", "revokedAt": null, "status": "ACTIVE", "createdAt": "2026-11-28T10:15:30Z" }
+```
+
+Errors: unknown email → `404`; not a BUYER, or yourself → `400`; already holds an active grant → `409`. `status` is `ACTIVE`, `EXPIRED` or `REVOKED`. A second revoke → `409`.
+
+`GET /passport/{publicCode}` (the code is case-insensitive):
+
+```json
+{
+  "publicCode": "LL7K2M9QXH4R",
+  "brand": "Dell",
+  "model": "XPS 13 9340",
+  "category": { "id": 1, "code": "LAPTOP", "name": "Laptop" },
+  "status": "ACTIVE",
+  "registeredAt": "2026-11-28T10:15:30Z",
+  "verifiedServiceCount": 2,
+  "serviceDates": ["2026-06-15", "2026-03-01"],
+  "lastServiceDate": "2026-06-15",
+  "underWarranty": true,
+  "labels": ["VERIFIED_SERVICE_HISTORY", "HAS_VOIDED_RECORDS", "UNDER_WARRANTY"]
+}
+```
+
+`GET /passport/{publicCode}/full` → `{ "product": {...}, "owner": { "id", "name" }, "labels": [...], "warranties": [...], "serviceRecords": [...], "ownershipHistory": [...], "timeline": [...] }`, using the same item shapes as the endpoints above and M3's below. No active grant → `403`.
+
+`GET /products/{id}/qr?size=300` → `image/png` (size clamped to 128-1024) encoding `<base>/passport/{publicCode}`.
 
 ## Member 3 — Service History & Ownership
 
