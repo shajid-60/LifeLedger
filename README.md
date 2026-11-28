@@ -77,6 +77,37 @@ A layered monolith, packaged by feature: controller → service → repository, 
 
 Design patterns: Strategy and Registry (product validation, M2), **State** (ownership transfers, M3), Observer (audit events), Chain of Responsibility (security filters), Builder, Repository, and DTO + Mapper.
 
+## M2: product and passport
+
+### Endpoints (`/api/v1`)
+
+| Method and path | Who |
+|---|---|
+| `GET /categories` | Public (LAPTOP, DESKTOP) |
+| `POST /products` | SELLER: validated by the category's strategy, gets a random public code |
+| `GET /products?search=&category=&status=` | Your own products, paged |
+| `GET /products/{id}`, `PUT /products/{id}` | Owner, ADMIN |
+| `DELETE /products/{id}` | Owner: deletes it if it has no history, otherwise archives it |
+| `GET /products/{id}/qr?size=300` | Owner: PNG QR code of the public passport URL |
+| `POST /products/{id}/warranties`, `PUT` / `DELETE /products/{id}/warranties/{wid}` | Owner |
+| `GET /products/{id}/warranties` | Owner, share holder, ADMIN |
+| `POST /products/{id}/access-grants` (body `{"granteeEmail": "...", "expiresAt": optional}`) | Owner, shares with a BUYER |
+| `GET /products/{id}/access-grants`, `DELETE /products/{id}/access-grants/{grantId}` | Owner |
+| `GET /passport/{publicCode}` | Public: model, category, verified service count and dates, labels; no serial, no owner |
+| `GET /passport/{publicCode}/full` | Owner, BUYER with an active grant, ADMIN |
+
+### Business rules
+
+- **Strategy pattern:** `product_categories.validation_strategy` names a Spring bean (`laptopValidationStrategy`, `desktopValidationStrategy`). `ProductValidator` looks it up at runtime. Laptops need a 7-20 character serial number containing a digit, bought in 2000 or later. Desktops need 5-30 characters, bought in 1990 or later, and a self-built desktop (brand `Custom`) must have a `CB-` serial. A new category needs only a database row and a strategy bean.
+- Serial numbers are stored in upper case and are unique per brand (409 on a duplicate). The public code is `LL` plus 10 Crockford Base32 characters.
+- Archived products are read-only (409), and their passport stays visible with an `ARCHIVED` label.
+- An access grant lasts 30 days by default and at most 365. A buyer can hold only one active grant per product, and every grant is revoked when ownership changes.
+- Public passport labels: `VERIFIED_SERVICE_HISTORY` / `NO_SERVICE_HISTORY`, `HAS_VOIDED_RECORDS`, `UNDER_WARRANTY` / `WARRANTY_EXPIRED`, `ARCHIVED`.
+- Registering a product publishes `ProductRegisteredEvent`. M3's listener opens the first `ownership_history` row in the same transaction. Every change publishes an `AuditableEvent`.
+- `lifeledger.passport.base-url` (optional) sets the address the QR code points to, for example a frontend. When it's empty, the QR points to this API's `/api/v1/passport/{code}`.
+
+**For M1's SecurityConfig:** `GET /api/v1/categories` and `GET /api/v1/passport/*` (not `/full`) must be `permitAll`. Until then, Spring Boot's default security asks for a login on them too.
+
 ## M3: service history and ownership
 
 ### Endpoints (`/api/v1`)
@@ -116,18 +147,19 @@ Each status is a `TransferState` object (`PendingState`, `AcceptedState`, ...). 
 
 ### Integration points for M1 and M2
 
-M3 reads M1/M2 tables through small interfaces in `com.lifeledger.lookup`, implemented with plain SQL, so it doesn't depend on unfinished code:
+M3 reads data owned by M1 and M2 through small interfaces in `com.lifeledger.lookup`:
 
-| M3 interface | Replace the JDBC body with |
+| M3 interface | Backed by |
 |---|---|
-| `RepairShopDirectory.findApprovedShopIdByManager` | `RepairShopQueryService.findApprovedShopIdByManager` (M1) |
-| `ProductDirectory.hasActiveAccessGrant` | `ProductAccessService.canViewHistory` (M2) |
-| `ProductDirectory.changeOwner` / `revokeAllAccessGrants` | `ProductService.changeOwner` / `AccessGrantService.revokeAll` (M2) |
+| `ProductDirectory` (find, `hasActiveAccessGrant`, `changeOwner`, `revokeAllAccessGrants`) | M2: `ProductService`, `AccessGrantService` |
+| `WarrantyDirectory` | M2: `WarrantyService` |
+| `UserDirectory` | Plain SQL until M1 provides a user service |
+| `RepairShopDirectory.findApprovedShopIdByManager` | Plain SQL; switch to `RepairShopQueryService` (M1) |
 
 M3 also offers:
 
-- `OwnershipHistoryService.recordInitialOwner(productId, ownerId, since)`. M2 should call it when a product is registered.
-- `ServiceRecordQueryService.countActive(productId)` and `hasHistory(productId)`, for the public passport and for "archive instead of delete".
+- `OwnershipHistoryService.recordInitialOwner(productId, ownerId, since)`, called by a listener on M2's `ProductRegisteredEvent`.
+- `ServiceRecordQueryService.summariesForProduct`, `countActive` and `hasHistory`, used by the public passport and by "archive instead of delete".
 
 M3 reads the caller from `CurrentUserProvider`, so the endpoints work once M1's JWT filter puts an `AuthenticatedUser` into the security context. Until then, only the tests can call them.
 
