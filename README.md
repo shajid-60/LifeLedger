@@ -1,1 +1,144 @@
 # LifeLedger
+
+A digital product passport for laptops and desktops. Every device gets a public passport (reachable by QR code) that records its verified service history, warranties and owners. Buyers of second-hand devices can see what really happened to the machine before they pay.
+
+- **Sellers** register products, share full history with a prospective buyer, and transfer ownership.
+- **Approved repair shops** add service records (repairs, maintenance, inspections) with the parts used.
+- **Buyers** view the full history of a device shared with them and accept transfers.
+- **Admins** approve repair shops, manage users and read the audit log.
+
+## Tech stack
+
+| Area | Choice |
+|---|---|
+| Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Security, Validation, Actuator) |
+| Database | PostgreSQL 16, schema managed by Flyway |
+| API docs | springdoc-openapi (Swagger UI) |
+| Mapping | MapStruct, Lombok |
+| Tests | JUnit 5, Mockito, Spring MockMvc, Testcontainers (real PostgreSQL), JaCoCo coverage |
+| Delivery | Docker, docker compose, GitHub Actions CI, Render |
+| Monitoring (bonus) | Micrometer, Prometheus, Grafana |
+
+## Quick start
+
+You need Docker Desktop. Java is only needed to run tests or the app outside Docker.
+
+```bash
+cp .env.example .env          # Windows: copy .env.example .env, then edit the values
+docker compose up --build
+```
+
+- App: http://localhost:8080 (or the `APP_PORT` you set in `.env`)
+- Swagger UI: http://localhost:8080/swagger-ui.html
+- Health: http://localhost:8080/actuator/health
+
+The `dev` profile loads demo data (see [Demo accounts](#demo-accounts)).
+
+Run without Docker for the app (PostgreSQL still from compose):
+
+```bash
+docker compose up -d db
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+## Running the tests
+
+```bash
+./mvnw verify
+```
+
+This runs the unit tests and the integration tests. The integration tests start a throwaway PostgreSQL 16 container, so Docker must be running. The coverage report is written to `target/site/jacoco/index.html`. CI runs the same command on every pull request.
+
+New integration tests should extend `com.lifeledger.support.AbstractIntegrationTest`. It provides MockMvc with the real security chain, `as(user)` to log a request in, and `data.*` helpers that insert users, products, shops, grants, warranties and parts with unique values.
+
+## Demo accounts
+
+Loaded by `src/main/resources/db/seed/R__m3_demo_seed.sql` in the `dev` profile only. Every password is **`Demo@1234`**.
+
+| Email | Role | What's prepared |
+|---|---|---|
+| admin@lifeledger.dev | ADMIN | Approved "FixIt Khulna"; "QuickFix Dhaka" is waiting in the review queue |
+| seller@lifeledger.dev | SELLER | Owns Dell XPS 13 (`LLDEMO0001`) and HP Pro Tower (`LLDEMO0002`) |
+| buyer@lifeledger.dev | BUYER | Has a 30-day share grant on the laptop and a pending incoming transfer for the desktop |
+| shop@lifeledger.dev | REPAIR_SHOP | Manages FixIt Khulna (APPROVED), which made 3 laptop records (1 voided) |
+| shop2@lifeledger.dev | BUYER | Applied for QuickFix Dhaka (PENDING) |
+
+To load the demo data in another environment, set `SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/seed`.
+
+## Architecture
+
+A layered monolith, packaged by feature: controller → service → repository, DTOs at the edge, and entities never leave the service layer. Details and diagrams are in [docs/architecture.md](docs/architecture.md), [docs/erd.md](docs/erd.md) (15 tables) and [docs/use-case.md](docs/use-case.md). The full REST API is in [docs/api-contract.md](docs/api-contract.md).
+
+| Module | Owner | Packages |
+|---|---|---|
+| M1 Identity, access & admin | Shahriar Abdullah | `auth`, `user`, `repairshop`, `admin`, `audit`, `common` |
+| M2 Product & passport | Ariful Islam Sheikh | `product`, `warranty`, `passport` |
+| M3 Service history & ownership | Majharul Shajid | `servicerecord`, `ownership`, `lookup` |
+
+Design patterns: Strategy and Registry (product validation, M2), **State** (ownership transfers, M3), Observer (audit events), Chain of Responsibility (security filters), Builder, Repository, and DTO + Mapper.
+
+## M3: service history and ownership
+
+### Endpoints (`/api/v1`)
+
+| Method and path | Who |
+|---|---|
+| `POST /products/{productId}/service-records` | Manager of an APPROVED repair shop |
+| `GET /products/{productId}/service-records` | Owner, share holder, ADMIN |
+| `GET /service-records/{id}` | Creating shop, owner, share holder, ADMIN |
+| `PUT /service-records/{id}` | Creating shop, within 24 h |
+| `DELETE /service-records/{id}` (body `{"reason": "..."}`) | Creating shop, ADMIN: voids the record, never deletes it |
+| `GET /parts`, `POST /parts` | Anyone logged in / REPAIR_SHOP, ADMIN |
+| `POST /ownership-transfers` | Current owner |
+| `GET /ownership-transfers?direction=incoming\|outgoing`, `GET /ownership-transfers/{id}` | The parties |
+| `POST /ownership-transfers/{id}/accept\|reject` | Recipient |
+| `POST /ownership-transfers/{id}/cancel\|complete` | Sender |
+| `GET /products/{id}/ownership-history` | Owner, share holder, ADMIN |
+| `GET /products/{id}/timeline` | Owner, share holder, ADMIN |
+
+### Business rules
+
+- A service record needs an APPROVED shop and an ACTIVE product. Each part may be listed once, with a positive quantity.
+- Records can't be deleted. Only the creating shop can edit one, within 24 hours, and only while it isn't voided. A voided record stays in the history with its reason.
+- Every create, update, void and transfer step publishes an `AuditableEvent` for M1's audit log.
+- A product can have only one open (PENDING or ACCEPTED) transfer. The service checks this and a partial unique index enforces it in the database.
+- **Completing a transfer is one transaction**: the product's owner changes, all access grants are revoked, the old `ownership_history` row is closed and a new one opened, and the recipient gets the SELLER role.
+
+### Transfer state machine (State pattern)
+
+```
+PENDING  --accept-->   ACCEPTED   --complete--> COMPLETED
+PENDING  --reject-->   REJECTED
+PENDING  --cancel-->   CANCELLED  <--cancel--   ACCEPTED
+```
+
+Each status is a `TransferState` object (`PendingState`, `AcceptedState`, ...). `OwnershipTransfer` hands every action to its current state. Any action that isn't allowed throws `InvalidStateTransitionException`, which becomes **409**, for example `"Cannot complete a transfer in state PENDING"`. `OwnershipTransferStateTest` checks all 20 (state, action) pairs.
+
+### Integration points for M1 and M2
+
+M3 reads M1/M2 tables through small interfaces in `com.lifeledger.lookup`, implemented with plain SQL, so it doesn't depend on unfinished code:
+
+| M3 interface | Replace the JDBC body with |
+|---|---|
+| `RepairShopDirectory.findApprovedShopIdByManager` | `RepairShopQueryService.findApprovedShopIdByManager` (M1) |
+| `ProductDirectory.hasActiveAccessGrant` | `ProductAccessService.canViewHistory` (M2) |
+| `ProductDirectory.changeOwner` / `revokeAllAccessGrants` | `ProductService.changeOwner` / `AccessGrantService.revokeAll` (M2) |
+
+M3 also offers:
+
+- `OwnershipHistoryService.recordInitialOwner(productId, ownerId, since)`. M2 should call it when a product is registered.
+- `ServiceRecordQueryService.countActive(productId)` and `hasHistory(productId)`, for the public passport and for "archive instead of delete".
+
+M3 reads the caller from `CurrentUserProvider`, so the endpoints work once M1's JWT filter puts an `AuthenticatedUser` into the security context. Until then, only the tests can call them.
+
+## Monitoring (bonus)
+
+```bash
+docker compose --profile monitoring up --build
+```
+
+Prometheus (http://localhost:9090) scrapes `/actuator/prometheus`, and Grafana (http://localhost:3000, `admin` / `admin`) has Prometheus pre-configured as its data source. M1's security config must allow anonymous `GET /actuator/prometheus` for scraping to work.
+
+## Team workflow
+
+`main` holds releases and `develop` is the integration branch. Each piece of work goes on a `feature/<mN>-<topic>` branch and reaches `develop` through a pull request with a green CI build and one approval: M1 reviews M2, M2 reviews M3, and M3 reviews M1. Commits follow Conventional Commits. Flyway migrations are never edited after they are merged; changes go in a new migration.
