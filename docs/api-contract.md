@@ -45,6 +45,7 @@ Example error:
 | AuthController | `GET /auth/me`, `PUT /auth/me` | Authenticated | View or update own profile |
 | RepairShopController | `POST /repair-shops` | SELLER, BUYER | Apply; status PENDING |
 | RepairShopController | `GET /repair-shops`, `GET /repair-shops/{id}` | Public | Approved shops only |
+| RepairShopController | `GET /repair-shops/me` | Authenticated | Your own shop, any status |
 | RepairShopController | `PUT /repair-shops/{id}` | REPAIR_SHOP (own) | Edit profile |
 | RepairShopController | `DELETE /repair-shops/{id}` | ADMIN | Sets SUSPENDED, removes REPAIR_SHOP role |
 | AdminController | `GET /admin/users`, `PATCH /admin/users/{id}/status`, `PUT /admin/users/{id}/roles` | ADMIN | Manage accounts |
@@ -66,6 +67,16 @@ Example error:
 Wrong email or password → `401` ("Invalid email or password"); correct password on a disabled account → `403`.
 
 `POST /auth/logout` (with the token) → `204`; the token is rejected afterwards. `PUT /auth/me`: `{ "name": "New Name", "currentPassword": "Secret123", "newPassword": "Another456" }` (the password fields are optional, but `newPassword` needs `currentPassword`; a wrong current password → `400`).
+
+`POST /repair-shops`: `{ "name": "FixIt Khulna", "address": "12 KDA Avenue, Khulna", "licenceNo": "LIC-KHL-0001" }` → `201`, `Location: /api/v1/repair-shops/me`, body `{ "id", "managerId", "name", "address", "licenceNo", "status": "PENDING", "approvedBy": null, "approvedAt": null, "createdAt" }`. Already has a shop (not REJECTED) or licence taken → `409`; not a SELLER or BUYER → `403`. A REJECTED applicant's next `POST` re-uses the same shop and returns it to PENDING.
+
+`GET /repair-shops` (public) items: `{ "id", "name", "address", "licenceNo", "approvedAt" }` (no manager id).
+
+`POST /admin/repair-shops/{id}/approve` → `200` with the shop (`APPROVED`); from REJECTED or APPROVED → `409`. `.../reject` takes an optional `{ "reason": "..." }`; only from PENDING. `DELETE /repair-shops/{id}` → `204`; only from APPROVED.
+
+`PATCH /admin/users/{id}/status`: `{ "enabled": false }` → `200` with the profile; disabling yourself → `400`. `PUT /admin/users/{id}/roles`: `{ "roles": ["SELLER", "BUYER"] }` → `200`; REPAIR_SHOP is kept as it is (asking to add it → `400`); removing your own ADMIN → `400`.
+
+`GET /admin/audit-events` items: `{ "id", "actorId", "actorEmail", "action": "PRODUCT_REGISTERED", "entityType": "Product", "entityId": 5, "details": { ... }, "occurredAt" }`, newest first. Filters are optional; `from` is inclusive and `to` exclusive (ISO-8601 instants).
 
 ## Member 2 — Product & Passport
 
