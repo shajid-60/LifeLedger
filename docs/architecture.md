@@ -63,8 +63,11 @@ com.lifeledger
 ├── warranty       warranties                                              (M2)
 ├── passport       QR, public and shared views, access grants              (M2)
 ├── servicerecord  service records, parts                                  (M3)
-└── ownership      transfers (State pattern), ownership history, timeline  (M3)
+├── ownership      transfers (State pattern), ownership history, timeline  (M3)
+└── lookup         JDBC adapters over M1/M2 tables used by M3             (M3)
 ```
+
+`lookup` lets M3 run before M1/M2 publish their services. M3 depends only on the interfaces `ProductDirectory`, `UserDirectory`, `RepairShopDirectory` and `WarrantyDirectory`. When `RepairShopQueryService`, `ProductAccessService`, `ProductService.changeOwner` and `AccessGrantService.revokeAll` exist, the matching `Jdbc*` class body is replaced with a call to them, and M3's services stay unchanged.
 
 ## Cross-module contracts
 
