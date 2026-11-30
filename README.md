@@ -82,7 +82,21 @@ A layered monolith, packaged by feature: controller → service → repository, 
 | M2 Product & passport | Ariful Islam Sheikh | `product`, `warranty`, `passport` |
 | M3 Service history & ownership | Majharul Shajid | `servicerecord`, `ownership`, `lookup` |
 
-Design patterns: Strategy and Registry (product validation, M2), **State** (ownership transfers, M3), Observer (audit events), Chain of Responsibility (security filters), Builder, Repository, and DTO + Mapper.
+### Design patterns
+
+| Pattern | Where | Why |
+|---|---|---|
+| **Strategy** | `product.validation`: `LaptopValidationStrategy`, `DesktopValidationStrategy`, picked by `ProductValidator` | Each category has its own rules. `product_categories.validation_strategy` names the bean, so a new category needs only a row plus a class, with no `if (category == ...)` chains. |
+| **State** | `ownership.domain`: `PendingState`, `AcceptedState`, ... behind `TransferState` | Each transfer status decides which actions it allows. An invalid action is a 409 from one place. |
+| **Singleton** | Each `TransferState` class has one shared `INSTANCE` with a private constructor, and Spring beans are singletons by default | State objects hold no data, so every transfer shares the same five objects. Services are stateless, so one instance per application is enough. |
+| **Factory** | `ownership.service.TimelineEventFactory` | One creation method per timeline source (registration, service, transfer, warranty). It owns the titles and the date rule, and `TimelineService` just collects and sorts. |
+| **Proxy** | `passport.service.CachingQrCodeGenerator` in front of `ZxingQrCodeGenerator` (both implement `QrCodeGenerator`) | A caching proxy. A product's QR never changes, so the proxy keeps the 256 most recently used PNGs and only calls ZXing on a miss. Callers can't tell the difference. |
+| **Observer** | `AuditableEvent` published by services, stored by `AuditEventListener`; `ProductRegisteredEvent` → `InitialOwnerListener` | Modules react to each other's changes without depending on each other. |
+| **Chain of Responsibility** | Spring Security filter chain with `JwtAuthenticationFilter` | Each filter handles one concern and passes the request on. |
+| **Adapter** | `lookup`: `ProductDirectoryAdapter`, `UserDirectoryAdapter`, ... | M3 codes against small interfaces; adapters translate them to M1/M2 services. |
+| **Repository, DTO, Builder** | Spring Data repositories; request/response records; `Jwts.builder()`, `UriComponentsBuilder` | Persistence stays out of services, entities never leave the service layer, and complex objects are built step by step. |
+
+`DesignPatternWiringTest`, `TransferStateSingletonTest`, `TimelineEventFactoryTest` and `CachingQrCodeGeneratorTest` check the patterns.
 
 ## M1: identity and security
 

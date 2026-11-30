@@ -1,6 +1,6 @@
 package com.lifeledger.product.web;
 
-import com.lifeledger.passport.service.QrCodeService;
+import com.lifeledger.passport.service.QrCodeGenerator;
 import com.lifeledger.product.domain.Product;
 import com.lifeledger.product.domain.ProductStatus;
 import com.lifeledger.product.dto.ProductRequest;
@@ -39,14 +39,14 @@ import java.net.URI;
 public class ProductController {
 
     private final ProductService service;
-    private final QrCodeService qrCodes;
+    private final QrCodeGenerator qrCodes;
     private final String passportBaseUrl;
 
     /**
      * @param passportBaseUrl where the public passport is served, e.g. the frontend's origin;
      *                        empty means "this API" ({@code <current host>/api/v1/passport/{code}})
      */
-    public ProductController(ProductService service, QrCodeService qrCodes,
+    public ProductController(ProductService service, QrCodeGenerator qrCodes,
                              @Value("${lifeledger.passport.base-url:}") String passportBaseUrl) {
         this.service = service;
         this.qrCodes = qrCodes;
@@ -98,7 +98,7 @@ public class ProductController {
     // No "produces" here: errors (403/404) must still be able to render as JSON ProblemDetail.
     @GetMapping("/{id}/qr")
     public ResponseEntity<byte[]> qr(@PathVariable Long id,
-                                     @RequestParam(defaultValue = "" + QrCodeService.DEFAULT_SIZE) int size) {
+                                     @RequestParam(defaultValue = "" + QrCodeGenerator.DEFAULT_SIZE) int size) {
         Product product = service.requireOwned(id);
         byte[] png = qrCodes.png(passportUrl(product.getPublicCode()), size);
         return ResponseEntity.ok()
