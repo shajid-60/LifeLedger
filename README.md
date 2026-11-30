@@ -74,7 +74,212 @@ To load the demo data in another environment, set `SPRING_FLYWAY_LOCATIONS=class
 
 ## Architecture
 
-A layered monolith, packaged by feature: controller → service → repository, DTOs at the edge, and entities never leave the service layer. Details and diagrams are in [docs/architecture.md](docs/architecture.md), [docs/erd.md](docs/erd.md) (15 tables) and [docs/use-case.md](docs/use-case.md). The full REST API is in [docs/api-contract.md](docs/api-contract.md).
+A layered monolith, packaged by feature: controller → service → repository, DTOs at the edge, and entities never leave the service layer. More detail (layers inside a package, request flow) is in [docs/architecture.md](docs/architecture.md), use cases are in [docs/use-case.md](docs/use-case.md), and the full REST API with request and response examples is in [docs/api-contract.md](docs/api-contract.md).
+
+### Architecture diagram
+
+```mermaid
+flowchart TB
+    browser["Clients: Swagger UI, Postman, any HTTP client<br/>(phone camera opens the public passport via QR)"]
+
+    subgraph container["Spring Boot container (Docker) — /api/v1 + Swagger UI"]
+        direction TB
+        security["Security filter chain<br/>JwtAuthenticationFilter · URL rules · @PreAuthorize · owner checks"]
+
+        subgraph modules[" "]
+            direction LR
+            m1["M1 · Identity & Admin<br/>Auth, RepairShop, Admin<br/>Audit event listener<br/>6 tables"]
+            m2["M2 · Product & Passport<br/>Category, Product, Warranty<br/>Passport, QR, Strategy<br/>4 tables"]
+            m3["M3 · Service & Ownership<br/>ServiceRecord, Part<br/>Ownership, State pattern<br/>5 tables"]
+        end
+
+        common["Common: GlobalExceptionHandler · ProblemDetail · BaseEntity · DTO mappers · Actuator"]
+
+        security --> m1 & m2 & m3
+        m1 & m2 & m3 --- common
+    end
+
+    db[("PostgreSQL 16<br/>15 tables, Flyway-managed")]
+    mon["Prometheus + Grafana<br/>(bonus, monitoring profile)"]
+    ci["GitHub Actions → Render<br/>deploys main only after green tests"]
+
+    browser -- "HTTPS, JSON, JWT bearer token" --> security
+    container -- "JPA, Flyway" --> db
+    mon -- "scrapes /actuator/prometheus" --> container
+    ci -- "tests, then deploys" --> container
+```
+
+### ER diagram
+
+15 tables in PostgreSQL, created by Flyway (`src/main/resources/db/migration`). Relationships: 1:M (`products` → `warranties`, `service_records`), M:1 (`products` → `product_categories`), M:M (`users` ↔ `roles` through `user_roles`, `service_records` ↔ `parts` through `service_record_parts`, `products` ↔ `users` through `product_access_grants`), and 1:1 (`users` → `repair_shops`). Column notes are in [docs/erd.md](docs/erd.md).
+
+```mermaid
+erDiagram
+    users ||--o{ user_roles : has
+    roles ||--o{ user_roles : grants
+    users ||--o| repair_shops : manages
+    users ||--o{ repair_shops : approves
+    users ||--o{ audit_events : performs
+
+    product_categories ||--o{ products : classifies
+    users ||--o{ products : "currently owns"
+    products ||--o{ warranties : covers
+    products ||--o{ product_access_grants : "shared via"
+    users ||--o{ product_access_grants : receives
+
+    products ||--o{ service_records : "serviced in"
+    repair_shops ||--o{ service_records : performs
+    service_records ||--o{ service_record_parts : uses
+    parts ||--o{ service_record_parts : "used in"
+
+    products ||--o{ ownership_transfers : "transferred by"
+    users ||--o{ ownership_transfers : sends
+    users ||--o{ ownership_transfers : receives
+    products ||--o{ ownership_history : "owned in"
+    users ||--o{ ownership_history : "owned by"
+
+    users {
+        bigint id PK
+        varchar name
+        varchar email UK
+        varchar password_hash "BCrypt"
+        boolean enabled
+        timestamptz created_at
+        timestamptz updated_at
+        varchar created_by
+    }
+    roles {
+        bigint id PK
+        varchar name UK "ADMIN SELLER BUYER REPAIR_SHOP"
+    }
+    user_roles {
+        bigint user_id PK,FK
+        bigint role_id PK,FK
+    }
+    repair_shops {
+        bigint id PK
+        bigint manager_id FK,UK "1:1 users"
+        varchar name
+        varchar address
+        varchar licence_no UK
+        varchar status "PENDING APPROVED REJECTED SUSPENDED"
+        bigint approved_by FK "users"
+        timestamptz approved_at
+        timestamptz created_at
+        timestamptz updated_at
+        varchar created_by
+    }
+    revoked_tokens {
+        bigint id PK
+        varchar jti UK
+        timestamptz expires_at "purged by scheduled job"
+        timestamptz revoked_at
+    }
+    audit_events {
+        bigint id PK
+        bigint actor_id FK "users, nullable for system"
+        varchar action
+        varchar entity_type
+        bigint entity_id
+        jsonb details
+        timestamptz occurred_at "insert-only table"
+    }
+    product_categories {
+        bigint id PK
+        varchar code UK "LAPTOP DESKTOP"
+        varchar name
+        varchar validation_strategy "Strategy bean key"
+    }
+    products {
+        bigint id PK
+        varchar public_code UK "random, used in QR"
+        varchar serial_number "private"
+        varchar brand
+        varchar model
+        date purchase_date
+        varchar status "ACTIVE ARCHIVED"
+        bigint owner_id FK "users"
+        bigint category_id FK
+        timestamptz created_at
+        timestamptz updated_at
+        varchar created_by
+    }
+    warranties {
+        bigint id PK
+        bigint product_id FK
+        varchar provider
+        date start_date
+        date end_date "must be after start_date"
+        text terms
+        timestamptz created_at
+        timestamptz updated_at
+        varchar created_by
+    }
+    product_access_grants {
+        bigint id PK
+        bigint product_id FK
+        bigint grantee_id FK "users, must be BUYER"
+        timestamptz expires_at
+        timestamptz revoked_at
+        timestamptz created_at
+        timestamptz updated_at
+        varchar created_by
+    }
+    service_records {
+        bigint id PK
+        bigint product_id FK
+        bigint repair_shop_id FK
+        date service_date
+        varchar service_type "REPAIR MAINTENANCE INSPECTION"
+        text description
+        numeric cost "10,2"
+        varchar evidence_url "URL, no uploads"
+        boolean voided
+        varchar void_reason
+        timestamptz voided_at
+        timestamptz created_at "edit window = created_at + 24h"
+        timestamptz updated_at
+        varchar created_by
+    }
+    parts {
+        bigint id PK
+        varchar name
+        varchar part_number UK
+        varchar kind
+        timestamptz created_at
+        timestamptz updated_at
+        varchar created_by
+    }
+    service_record_parts {
+        bigint service_record_id PK,FK
+        bigint part_id PK,FK
+        int quantity "greater than 0"
+        boolean is_genuine
+    }
+    ownership_transfers {
+        bigint id PK
+        bigint product_id FK
+        bigint from_user_id FK "sender"
+        bigint to_user_id FK "recipient"
+        varchar status "PENDING ACCEPTED COMPLETED REJECTED CANCELLED"
+        timestamptz accepted_at
+        timestamptz completed_at
+        timestamptz closed_at "rejected or cancelled"
+        timestamptz created_at
+        timestamptz updated_at
+        varchar created_by
+    }
+    ownership_history {
+        bigint id PK
+        bigint product_id FK
+        bigint owner_id FK "users"
+        timestamptz owned_from
+        timestamptz owned_to "null = current owner"
+        timestamptz created_at
+        timestamptz updated_at
+        varchar created_by
+    }
+```
 
 | Module | Owner | Packages |
 |---|---|---|
@@ -107,8 +312,9 @@ Design patterns: Strategy and Registry (product validation, M2), **State** (owne
 
 ### Security rules
 
-- **Stateless JWT (HS256):** the token carries the user id, email, roles and a random `jti`. `JwtAuthenticationFilter`, one link in the security filter chain, checks the signature, expiry and the `revoked_tokens` list. It then re-reads the user, so a disabled account is locked out immediately and new roles (such as REPAIR_SHOP after approval) apply without logging in again.
-- **Public:** register, login, `GET /categories`, `GET /passport/{code}` (not `/full`), `GET /repair-shops`, Swagger UI, `/actuator/health`, `/info` and `/prometheus`. `/api/v1/admin/**` is ADMIN only. Everything else needs a token. Per-action rules (owner, approved shop) live in the services.
+- **Stateless JWT (HMAC-SHA, HS256 to HS512 depending on the secret length):** the token carries the user id, email, roles and a random `jti`. `JwtAuthenticationFilter`, one link in the security filter chain, checks the signature, expiry and the `revoked_tokens` list. It then re-reads the user, so a disabled account is locked out immediately and new roles (such as REPAIR_SHOP after approval) apply without logging in again.
+- **Public:** register, login, `GET /categories`, `GET /passport/{code}` (not `/full`), `GET /repair-shops`, Swagger UI, `/actuator/health`, `/info` and `/prometheus`. Everything else needs a token.
+- **Role-based access at three levels:** URL rules (`/api/v1/admin/**` is ADMIN only); method-level `@PreAuthorize` on role-specific endpoints (only a SELLER registers products, only REPAIR_SHOP adds service records, REPAIR_SHOP or ADMIN add parts, SELLER or BUYER apply for a shop, ADMIN suspends shops); and ownership rules (owner, approved shop, grant holder) in the services.
 - 401 and 403 from the filter chain are ProblemDetail JSON, like every other error. Login says only "Invalid email or password", and an unknown email takes as long to reject as a wrong password.
 - Passwords are BCrypt-hashed and need 8-72 characters with a letter and a digit. Emails are stored lower-case. Expired revoked-token rows are purged hourly.
 - `JWT_SECRET` must be at least 32 characters. The app refuses to start otherwise.
@@ -204,13 +410,51 @@ M3 also offers:
 
 M2 and M3 read the caller from `CurrentUserProvider`, which returns the `AuthenticatedUser` that M1's JWT filter puts into the security context.
 
+## CI/CD pipeline
+
+`.github/workflows/ci-cd.yml` (GitHub Actions) has two jobs:
+
+```mermaid
+flowchart LR
+    pr["Pull request to develop or main"] --> bt
+    push["Push to develop or main<br/>(a merged PR)"] --> bt
+    bt["build-test<br/>JDK 21 · ./mvnw verify<br/>unit + Testcontainers integration tests<br/>JaCoCo report uploaded"]
+    bt -- "main only, tests green" --> dep["deploy<br/>POST to the Render deploy hook<br/>then wait for /actuator/health = UP"]
+    dep --> render["Render web service<br/>(Docker image from this repo)"]
+```
+
+1. **build-test** runs on every pull request and on every push to `develop` and `main`. It builds the jar and runs every test, including the integration tests against a real PostgreSQL 16 in Testcontainers. The test and coverage reports are uploaded as an artifact. Branch protection makes this check required, so a PR can't be merged while it's red.
+2. **deploy** runs only for a push to `main` (that is, a merged release PR) and only if `build-test` passed. It calls Render's deploy hook (repository secret `RENDER_DEPLOY_HOOK_URL`). Render then builds the `Dockerfile` and replaces the running version. If the repository variable `RENDER_APP_URL` is set, the job waits until `/actuator/health` reports `UP`. Render's own auto-deploy is off, so untested code never reaches production.
+
+**Branch protection.** `main` and `develop` are protected: no direct pushes, a pull request with at least one approval from another member, the `build-test` check must pass, and the rules apply to admins too. Work flows `feature/*` → `develop` (PR) → `main` (release PR) → automatic deploy.
+
+## Deployment (Render)
+
+The app runs on Render as a **Docker web service** with a **Render PostgreSQL** database, both in the Singapore region.
+
+| Environment variable | Value |
+|---|---|
+| `SPRING_PROFILES_ACTIVE` | `prod` (no demo data; forwarded headers for Render's HTTPS proxy) |
+| `DB_URL` | `jdbc:postgresql://<internal database hostname>:5432/lifeledger` |
+| `DB_USERNAME`, `DB_PASSWORD` | from the Render database's Connections panel |
+| `JWT_SECRET` | random, at least 32 characters (Render's **Generate** button) |
+| `JWT_EXPIRATION` | `PT1H` |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the first ADMIN account, created at startup if missing |
+| `PORT` | set by Render; the app listens on it |
+
+Health check path: `/actuator/health`. Flyway creates the schema on the first start. The free plan sleeps after 15 minutes without traffic, so the first request after a pause takes about a minute.
+
+To recreate the deployment: create the Postgres database, then a Web Service from this repository (language Docker, branch `main`, auto-deploy off) with the variables above. Copy its deploy hook into the GitHub secret `RENDER_DEPLOY_HOOK_URL`.
+
 ## Monitoring (bonus)
 
 ```bash
 docker compose --profile monitoring up --build
 ```
 
-Prometheus (http://localhost:9090) scrapes `/actuator/prometheus`, and Grafana (http://localhost:3000, `admin` / `admin`) has Prometheus pre-configured as its data source. `/actuator/prometheus` needs no login, so Prometheus can scrape it.
+- **Actuator** exposes `/actuator/health`, `/actuator/info` and `/actuator/prometheus`. Every metric is tagged `application="lifeledger"`, and HTTP latency is recorded as a histogram for percentiles.
+- **Prometheus** (http://localhost:9090) scrapes `/actuator/prometheus` every 15 seconds (`monitoring/prometheus.yml`). The endpoint needs no login.
+- **Grafana** (http://localhost:3000, user `admin`, password `GRAFANA_ADMIN_PASSWORD` from `.env`) is provisioned from `monitoring/grafana/provisioning`: the Prometheus data source plus the **LifeLedger overview** dashboard. It shows status and uptime, requests per second by endpoint, responses by outcome, 5xx errors, p95 response time by endpoint, JVM heap, HikariCP database connections and CPU.
 
 ## Team workflow
 

@@ -17,7 +17,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Issues and verifies HS256 access tokens. A token carries the user id (subject), email and
+ * Issues and verifies HMAC-SHA access tokens (HS256, HS384 or HS512, chosen by jjwt from the
+ * secret length). A token carries the user id (subject), email and
  * roles, plus a random {@code jti} so a single token can be revoked at logout.
  */
 @Service

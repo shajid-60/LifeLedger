@@ -40,7 +40,7 @@ services:
       - "${APP_PORT:-8080}:8080"
 
   # ---- Monitoring (bonus), only with:  docker compose --profile monitoring up --build
-  # Prometheus: http://localhost:9090   Grafana: http://localhost:3000 (admin / admin)
+  # Prometheus: http://localhost:9090   Grafana: http://localhost:3000 (admin / GRAFANA_ADMIN_PASSWORD, default admin)
   prometheus:
     image: prom/prometheus:v2.55.1
     profiles: ["monitoring"]
@@ -57,7 +57,7 @@ services:
     depends_on:
       - prometheus
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
     ports:

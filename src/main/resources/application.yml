@@ -29,6 +29,10 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+    distribution:
+      # Buckets for the Grafana p95 response-time panel
+      percentiles-histogram:
+        http.server.requests: true
 
 springdoc:
   swagger-ui:

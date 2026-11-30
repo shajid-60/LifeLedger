@@ -37,4 +37,42 @@ jobs:
             target/site/jacoco/
           if-no-files-found: ignore
 
-  # deploy job (push to main only, needs: build-test) is added by M2 on Day 7.
+  # Continuous deployment: only for a push to main (= a merged release PR), and only after
+  # build-test passed. Render's auto-deploy is off, so this job is the one way code reaches production.
+  deploy:
+    name: deploy
+    needs: build-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Trigger Render deploy
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::error::Repository secret RENDER_DEPLOY_HOOK_URL is not set"
+            exit 1
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+          echo "Render deploy triggered for ${GITHUB_SHA::7}"
+
+      # Optional smoke test: set the repository variable RENDER_APP_URL (e.g. https://lifeledger.onrender.com)
+      - name: Wait until the new version is healthy
+        if: vars.RENDER_APP_URL != ''
+        env:
+          APP_URL: ${{ vars.RENDER_APP_URL }}
+        run: |
+          # Give Render time to start building, then poll health for up to 15 minutes
+          sleep 60
+          for i in $(seq 1 84); do
+            if curl -fsS "$APP_URL/actuator/health" | grep -q '"status":"UP"'; then
+              echo "Live and healthy: $APP_URL"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$APP_URL/actuator/health did not report UP within 15 minutes"
+          exit 1
