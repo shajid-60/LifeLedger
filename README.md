@@ -10,11 +10,12 @@ A digital product passport for laptops and desktops. Every device gets a public 
 
 | | |
 |---|---|
-| **Live app** | https://lifeledger-6koc.onrender.com (Swagger UI: https://lifeledger-6koc.onrender.com/swagger-ui/index.html) |
+| **Live app (Render)** | https://lifeledger-6koc.onrender.com (Swagger UI: https://lifeledger-6koc.onrender.com/swagger-ui/index.html) |
+| **Live app (Railway, second platform)** | https://lifeledger-production.up.railway.app (Swagger UI: https://lifeledger-production.up.railway.app/swagger-ui/index.html) |
 | **Repository** | https://github.com/shajid-60/LifeLedger |
 | **Team** | Shahriar Abdullah (M1), Ariful Islam Sheikh (M2), Majharul Shajid (M3) |
 
-The free Render plan sleeps after 15 minutes without traffic; the first request then takes 1-2 minutes.
+The free Render plan sleeps after 15 minutes without traffic; the first request then takes 1-2 minutes. The Railway instance stays awake. The two deployments have separate databases. The bare address of either one opens Swagger UI.
 
 ## Project requirements
 
@@ -31,6 +32,7 @@ The free Render plan sleeps after 15 minutes without traffic; the first request 
 | Deployed on Render, publicly accessible | link above; [Deployment](#deployment-render) |
 | Design patterns | [Design patterns](#design-patterns) |
 | Bonus: Actuator, Prometheus, Grafana dashboard | [Monitoring](#monitoring-bonus) |
+| Bonus: deployed on a second platform | Railway, link above; [Deployment on Railway](#deployment-on-railway-bonus) |
 
 ## Tech stack
 
@@ -41,7 +43,7 @@ The free Render plan sleeps after 15 minutes without traffic; the first request 
 | API docs | springdoc-openapi (Swagger UI) |
 | Mapping | MapStruct, Lombok |
 | Tests | JUnit 5, Mockito, Spring MockMvc, Testcontainers (real PostgreSQL), JaCoCo coverage |
-| Delivery | Docker, docker compose, GitHub Actions CI, Render |
+| Delivery | Docker, docker compose, GitHub Actions CI, Render, Railway |
 | Monitoring (bonus) | Micrometer, Prometheus, Grafana |
 
 ## Quick start
@@ -459,10 +461,12 @@ flowchart LR
     bt["build-test<br/>JDK 21 · ./mvnw verify<br/>unit + Testcontainers integration tests<br/>JaCoCo report uploaded"]
     bt -- "main only, tests green" --> dep["deploy<br/>POST to the Render deploy hook<br/>then wait for the restart and /actuator/health = UP"]
     dep --> render["Render web service<br/>(Docker image from this repo)"]
+    bt -. "main, green: Railway 'Wait for CI'" .-> railway["Railway service (bonus)<br/>(same Dockerfile)"]
 ```
 
 1. **build-test** runs on every pull request and on every push to `develop` and `main`. It builds the jar and runs every test, including the integration tests against a real PostgreSQL 16 in Testcontainers. The test and coverage reports are uploaded as an artifact. Branch protection makes this check required, so a PR can't be merged while it's red.
 2. **deploy** runs only for a push to `main` (that is, a merged release PR) and only if `build-test` passed. It notes how long the running version has been up, calls Render's deploy hook (repository secret `RENDER_DEPLOY_HOOK_URL`), and Render builds the `Dockerfile` and replaces the running version. The job then waits until the app has **restarted on the new version** (its uptime on `/actuator/prometheus` drops) and `/actuator/health` reports `UP`; if Render's build fails, the old version keeps running and the job fails. The live check needs the repository variable `RENDER_APP_URL`. Render's own auto-deploy is off, so untested code never reaches production.
+3. **Railway** (second platform, bonus) watches `main` through its GitHub integration and has **Wait for CI** on, so it deploys the same commit only after `build-test` has passed for it. See [Deployment on Railway](#deployment-on-railway-bonus).
 
 **Branch protection.** `main` and `develop` are protected: no direct pushes, a pull request with at least one approval from another member, the `build-test` check must pass, and the rules apply to admins too. Work flows `feature/*` → `develop` (PR) → `main` (release PR) → automatic deploy.
 
@@ -483,6 +487,23 @@ The app runs on Render as a **Docker web service** with a **Render PostgreSQL** 
 Health check path: `/actuator/health`. Flyway creates the schema on the first start. The free plan sleeps after 15 minutes without traffic, so the first request after a pause takes 1-2 minutes.
 
 To recreate the deployment: create the Postgres database, then a Web Service from this repository (language Docker, branch `main`, auto-deploy off) with the variables above. Copy its deploy hook into the GitHub secret `RENDER_DEPLOY_HOOK_URL`.
+
+## Deployment on Railway (bonus)
+
+The same image also runs on [Railway](https://railway.com) as a second platform: https://lifeledger-production.up.railway.app. The project has two services in the Southeast Asia region: a **PostgreSQL** database and the **LifeLedger** service, built from this repository's `Dockerfile`. No code changes were needed, because the app takes its port, database and secrets from environment variables.
+
+| Environment variable | Value |
+|---|---|
+| `SPRING_PROFILES_ACTIVE` | `prod` |
+| `DB_URL` | `jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}` (Railway reference variables, private network) |
+| `DB_USERNAME`, `DB_PASSWORD` | `${{Postgres.PGUSER}}`, `${{Postgres.PGPASSWORD}}` |
+| `JWT_SECRET` | random, at least 32 characters, different from Render's |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the first ADMIN account, created at startup if missing |
+| `PORT` | `8080`, the port of the generated public domain |
+
+The service tracks branch `main` with **Wait for CI** on: Railway waits until the GitHub Actions run for the merged commit has passed before it builds and deploys. As on Render, only tested code from a release reaches production. Health check path: `/actuator/health`.
+
+To recreate it: in a new Railway project, add PostgreSQL, then **GitHub Repo → shajid-60/LifeLedger** with the variables above. Then go to **Settings**: choose branch `main`, turn on **Wait for CI**, set the health check path, and use **Networking → Generate Domain** with port 8080.
 
 ## Monitoring (bonus)
 
