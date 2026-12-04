@@ -1,0 +1,11 @@
+# Loads every dashboard JSON in this folder into Grafana at startup.
+apiVersion: 1
+
+providers:
+  - name: LifeLedger
+    folder: LifeLedger
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards

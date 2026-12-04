@@ -1,14 +1,14 @@
 # LifeLedger — Architecture
 
-LifeLedger is a **layered monolith, packaged by feature**. One Spring Boot container serves the React build and the REST API (`/api/v1`), backed by PostgreSQL. Spring Security guards every request, the service layer enforces ownership and business rules, and repositories are the only code that touches the database.
+LifeLedger is a **layered monolith, packaged by feature**. One Spring Boot container serves the REST API (`/api/v1`) and Swagger UI, backed by PostgreSQL. Spring Security guards every request, the service layer enforces ownership and business rules, and repositories are the only code that touches the database.
 
 ## Deployment view
 
 ```mermaid
 flowchart TB
-    browser["Browser: React SPA<br/>(phone camera opens public passport via QR)"]
+    browser["Clients: Swagger UI, Postman, any HTTP client<br/>(phone camera opens the public passport via QR)"]
 
-    subgraph container["Spring Boot container (Docker) — serves React build + /api/v1"]
+    subgraph container["Spring Boot container (Docker) — /api/v1 + Swagger UI"]
         direction TB
         security["Security filter chain<br/>JwtAuthenticationFilter · URL rules · @PreAuthorize · owner checks"]
 
@@ -27,7 +27,7 @@ flowchart TB
 
     db[("PostgreSQL 16<br/>15 tables, Flyway-managed")]
     mon["Prometheus + Grafana<br/>(bonus, monitoring profile)"]
-    ci["GitHub Actions → Render<br/>deploy only after green tests"]
+    ci["GitHub Actions → Render<br/>deploys main only after green tests"]
 
     browser -- "HTTPS, JSON, JWT bearer token" --> security
     container -- "JPA, Flyway" --> db

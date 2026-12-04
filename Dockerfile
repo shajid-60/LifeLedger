@@ -1,8 +1,6 @@
 # syntax=docker/dockerfile:1
 
 # ---------- Stage 1: build the jar ----------
-# A React build stage (node:20) is added here once the frontend exists (Day 7);
-# its output is copied into src/main/resources/static before packaging.
 FROM maven:3.9.11-eclipse-temurin-21 AS build
 WORKDIR /workspace
 

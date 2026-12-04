@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -21,12 +22,17 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  *   <li>Public: register and login, categories, the limited public passport, approved repair
  *       shops, Swagger UI and the health/info/Prometheus actuator endpoints.</li>
  *   <li>{@code /api/v1/admin/**}: ADMIN only.</li>
- *   <li>Everything else needs a valid token. Finer rules (owner, approved shop, role per action)
- *       live in the services, which read the caller from {@code CurrentUserProvider}.</li>
+ *   <li>Everything else needs a valid token.</li>
  * </ul>
- * No sessions, so no CSRF protection is needed: the browser never sends the token on its own.
+ * Role checks happen at three levels: these URL rules, method-level {@code @PreAuthorize} on
+ * role-specific endpoints (e.g. only a SELLER registers a product, only REPAIR_SHOP adds service
+ * records), and ownership rules (owner, approved shop, grant holder) in the services, which read
+ * the caller from {@code CurrentUserProvider}.
+ *
+ * <p>No sessions, so no CSRF protection is needed: the browser never sends the token on its own.
  */
 @Configuration
+@EnableMethodSecurity
 @EnableConfigurationProperties(JwtProperties.class)
 public class SecurityConfig {
 

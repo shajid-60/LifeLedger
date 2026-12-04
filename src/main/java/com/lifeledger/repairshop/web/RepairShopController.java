@@ -13,6 +13,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,6 +39,7 @@ public class RepairShopController {
     }
 
     @Operation(summary = "Apply for a repair shop (SELLER, BUYER); starts PENDING")
+    @PreAuthorize("hasAnyRole('SELLER', 'BUYER')")
     @PostMapping
     public ResponseEntity<RepairShopResponse> apply(@Valid @RequestBody RepairShopRequest request) {
         RepairShopResponse created = service.apply(request);
@@ -73,6 +75,7 @@ public class RepairShopController {
     }
 
     @Operation(summary = "Suspend a repair shop (ADMIN); removes the manager's REPAIR_SHOP role")
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> suspend(@PathVariable Long id) {
         service.suspend(id);
