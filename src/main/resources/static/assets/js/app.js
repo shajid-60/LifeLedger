@@ -24,6 +24,7 @@ const ROUTES = [
   { path: '/products/:id', view: products.detail, auth: true, title: 'Product' },
   { path: '/transfers', view: transfers.list, auth: true, title: 'Transfers' },
   { path: '/shop', view: shop.workspace, auth: true, title: 'Repair shop' },
+  { path: '/admin', view: admin.overview, auth: true, roles: ['ADMIN'], title: 'Admin overview' },
   { path: '/admin/users', view: admin.users, auth: true, roles: ['ADMIN'], title: 'Users' },
   { path: '/admin/shops', view: admin.shops, auth: true, roles: ['ADMIN'], title: 'Repair shop applications' },
   { path: '/admin/audit', view: admin.audit, auth: true, roles: ['ADMIN'], title: 'Audit log' },
@@ -130,6 +131,7 @@ function renderHeader(path) {
         <div class="nav-menu" data-menu>
           <button type="button" aria-haspopup="true" data-menu-toggle>Admin ▾</button>
           <div class="menu">
+            <a href="#/admin">Overview</a>
             <a href="#/admin/shops">Repair shop applications</a>
             <a href="#/admin/users">Users</a>
             <a href="#/admin/audit">Audit log</a>

@@ -327,3 +327,14 @@ dialog.modal::backdrop { background: rgba(15, 23, 42, .45); }
 .part-line { display: grid; grid-template-columns: 1fr 90px auto auto; gap: 10px; align-items: center; }
 @media (max-width: 560px) { .part-line { grid-template-columns: 1fr 70px; } }
 .json { font-family: var(--mono); font-size: .8rem; color: var(--ink-2); white-space: pre-wrap; word-break: break-word; max-width: 360px; }
+
+/* ---------- admin overview: labelled bars ---------- */
+.bar-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.bar-list a { display: grid; grid-template-columns: minmax(110px, 32%) 1fr 3.5ch; align-items: center; gap: 12px; padding: 7px 8px; border-radius: var(--radius-sm); color: inherit; }
+.bar-list a:hover { background: var(--brand-50); }
+.bar-label { font-size: .92rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { height: 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: var(--brand); border-radius: 999px; }
+.bar-fill.ok { background: var(--ok); }
+.bar-fill.warn { background: var(--gold); }
+.bar-fill.bad { background: var(--bad); }
