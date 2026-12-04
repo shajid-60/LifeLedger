@@ -42,6 +42,7 @@ export async function home({ el }) {
     <section class="hero">
       <div class="hero-inner">
         <div>
+          <span class="eyebrow">Digital product passports</span>
           <h1>Know the <em>real history</em> of a laptop before you buy it.</h1>
           <p class="lead">LifeLedger gives every laptop and desktop a digital passport. Approved repair shops record each service, owners hand devices over through a checked transfer, and anyone can scan the QR code to see a verified summary.</p>
           ${lookupForm('hero')}
