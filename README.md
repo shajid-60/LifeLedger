@@ -492,6 +492,8 @@ flowchart LR
 4. **smoke-test** runs after `deploy` on `main`, once for each platform: it checks that Render and Railway are healthy, serve the website, answer the public API and reject the protected API without a token. The URLs come from the repository variables `RENDER_APP_URL` and `RAILWAY_APP_URL`, with the live addresses as defaults.
 5. **Railway** (second platform, bonus) watches `main` through its GitHub integration and has **Wait for CI** on, so it deploys the same commit only after `build-test` has passed for it. See [Deployment on Railway](#deployment-on-railway-bonus).
 
+**Dependency updates.** [Dependabot](.github/dependabot.yml) checks Maven dependencies, GitHub Actions and the Dockerfile base images every Monday and opens pull requests into `develop`. Minor and patch updates are grouped into one pull request per ecosystem, and Java major versions are held back. These pull requests run the same pipeline and need the same review as any other change.
+
 **Branch protection.** `main` and `develop` are protected: no direct pushes, a pull request with at least one approval from another member, the `build-test` check must pass, and the rules apply to admins too. Work flows `feature/*` → `develop` (PR) → `main` (release PR) → automatic deploy.
 
 ## Deployment (Render)
