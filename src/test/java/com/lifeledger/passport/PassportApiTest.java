@@ -113,6 +113,7 @@ class PassportApiTest extends AbstractIntegrationTest {
 
         mockMvc.perform(get("/api/v1/passport/{code}", publicCode.toLowerCase()).with(as(data.user("BUYER"))))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.productId").value(productId))
                 .andExpect(jsonPath("$.publicCode").value(publicCode))
                 .andExpect(jsonPath("$.brand").value("Dell"))
                 .andExpect(jsonPath("$.category.code").value("LAPTOP"))

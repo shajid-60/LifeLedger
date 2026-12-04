@@ -10,12 +10,12 @@ A digital product passport for laptops and desktops. Every device gets a public 
 
 | | |
 |---|---|
-| **Live app (Render)** | https://lifeledger-6koc.onrender.com (Swagger UI: https://lifeledger-6koc.onrender.com/swagger-ui/index.html) |
-| **Live app (Railway, second platform)** | https://lifeledger-production.up.railway.app (Swagger UI: https://lifeledger-production.up.railway.app/swagger-ui/index.html) |
+| **Website (Render)** | https://lifeledger-6koc.onrender.com (API docs: https://lifeledger-6koc.onrender.com/swagger-ui/index.html) |
+| **Website (Railway, second platform)** | https://lifeledger-production.up.railway.app (API docs: https://lifeledger-production.up.railway.app/swagger-ui/index.html) |
 | **Repository** | https://github.com/shajid-60/LifeLedger |
 | **Team** | Shahriar Abdullah (M1), Ariful Islam Sheikh (M2), Majharul Shajid (M3) |
 
-The free Render plan sleeps after 15 minutes without traffic; the first request then takes 1-2 minutes. The Railway instance stays awake. The two deployments have separate databases. The bare address of either one opens Swagger UI.
+The free Render plan sleeps after 15 minutes without traffic; the first request then takes 1-2 minutes. The Railway instance stays awake. The two deployments have separate databases. Each address opens the [website](#website); the REST API is under `/api/v1`.
 
 ## Project requirements
 
@@ -23,9 +23,9 @@ The free Render plan sleeps after 15 minutes without traffic; the first request 
 |---|---|
 | Registration, login/logout, BCrypt, roles ADMIN / SELLER / BUYER | `auth`, `user` packages; [M1](#m1-identity-and-security) |
 | Role-based access, URL and method level | `SecurityConfig` URL rules + `@PreAuthorize`; `MethodSecurityTest`, `SecurityRulesTest` |
-| REST API: ≥5 controllers, CRUD on ≥3 entities, status codes, global exception handling | 13 controllers, 50 endpoints; CRUD on Product, Warranty, ServiceRecord, RepairShop; `GlobalExceptionHandler` returns RFC 7807 ProblemDetail |
+| REST API: ≥5 controllers, CRUD on ≥3 entities, status codes, global exception handling | 13 controllers, 51 endpoints; CRUD on Product, Warranty, ServiceRecord, RepairShop; `GlobalExceptionHandler` returns RFC 7807 ProblemDetail |
 | PostgreSQL, ≥6 tables, 1:M / M:1 / M:M, JPA | 15 tables, Flyway; [ER diagram](#er-diagram) |
-| ≥20 unit tests (service layer) and ≥10 integration tests (controller layer), run in CI | 241 tests: Mockito service tests (`AuthServiceTest`, `RepairShopServiceTest`, `ServiceRecordServiceTest`, `OwnershipTransferServiceTest`, …) and MockMvc + Testcontainers API tests; 95% instruction coverage (JaCoCo) |
+| ≥20 unit tests (service layer) and ≥10 integration tests (controller layer), run in CI | 243 tests: Mockito service tests (`AuthServiceTest`, `RepairShopServiceTest`, `ServiceRecordServiceTest`, `OwnershipTransferServiceTest`, …) and MockMvc + Testcontainers API tests; 95% instruction coverage (JaCoCo) |
 | Dockerfile + docker-compose, env vars, `docker compose up --build` | [Quick start](#quick-start); no credentials in the code |
 | `main` protected, `develop`, feature branches, PR with ≥1 approval | [Team workflow](#team-workflow), [CI/CD pipeline](#cicd-pipeline) |
 | GitHub Actions: build, test, deploy to Render from `main` | `.github/workflows/ci-cd.yml`; [CI/CD pipeline](#cicd-pipeline) |
@@ -33,6 +33,7 @@ The free Render plan sleeps after 15 minutes without traffic; the first request 
 | Design patterns | [Design patterns](#design-patterns) |
 | Bonus: Actuator, Prometheus, Grafana dashboard | [Monitoring](#monitoring-bonus) |
 | Bonus: deployed on a second platform | Railway, link above; [Deployment on Railway](#deployment-on-railway-bonus) |
+| Extra: a website for every role | [Website](#website): visitors, sellers, buyers, repair shops and admins use the whole system from the browser |
 
 ## Tech stack
 
@@ -40,6 +41,7 @@ The free Render plan sleeps after 15 minutes without traffic; the first request 
 |---|---|
 | Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Security, Validation, Actuator) |
 | Database | PostgreSQL 16, schema managed by Flyway |
+| Website | HTML, CSS and JavaScript modules served by Spring Boot from `src/main/resources/static`; no framework, no build step |
 | API docs | springdoc-openapi (Swagger UI) |
 | Mapping | MapStruct, Lombok |
 | Tests | JUnit 5, Mockito, Spring MockMvc, Testcontainers (real PostgreSQL), JaCoCo coverage |
@@ -55,7 +57,7 @@ cp .env.example .env          # Windows: copy .env.example .env, then edit the v
 docker compose up --build
 ```
 
-- App: http://localhost:8080 (or the `APP_PORT` you set in `.env`)
+- Website: http://localhost:8080 (or the `APP_PORT` you set in `.env`); log in with a [demo account](#demo-accounts)
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - Health: http://localhost:8080/actuator/health
 
@@ -74,7 +76,7 @@ docker compose up -d db
 ./mvnw verify
 ```
 
-This runs all 241 tests: unit tests of the services (JUnit 5 + Mockito, no database) and integration tests of the controllers (MockMvc through the real security chain, against a throwaway PostgreSQL 16 container from Testcontainers), so Docker must be running. The coverage report is written to `target/site/jacoco/index.html`. CI runs the same command on every pull request.
+This runs all 243 tests: unit tests of the services (JUnit 5 + Mockito, no database) and integration tests of the controllers (MockMvc through the real security chain, against a throwaway PostgreSQL 16 container from Testcontainers), so Docker must be running. The coverage report is written to `target/site/jacoco/index.html`. CI runs the same command on every pull request.
 
 New integration tests should extend `com.lifeledger.support.AbstractIntegrationTest`. It provides MockMvc with the real security chain, `as(user)` to log a request in, and `data.*` helpers that insert users, products, shops, grants, warranties and parts with unique values.
 
@@ -98,6 +100,21 @@ To load the demo data in another environment, set `SPRING_FLYWAY_LOCATIONS=class
 2. Copy `accessToken` from the response.
 3. In Swagger UI click **Authorize** and paste the token, or send `Authorization: Bearer <accessToken>`.
 
+## Website
+
+The same Spring Boot app serves a website at `/`, so both deployments have it with no extra hosting. It is plain HTML, CSS and JavaScript modules in `src/main/resources/static` that call the REST API with the user's JWT; there is no framework and no build step, so CI and Docker are unchanged.
+
+| Who | What they can do in the browser |
+|---|---|
+| Anyone | Read about LifeLedger, check a device passport by code or QR scan (`/passport/{code}`), browse approved repair shops, create an account |
+| Seller | Register products (the category's rules are checked), print the QR code, add and edit warranties, share the full history with a buyer, start, cancel and complete ownership transfers, delete or archive a product |
+| Buyer | See full histories shared with them, accept or reject transfers, manage devices they now own |
+| Repair shop | Apply as a shop; once approved, find a device by its passport code, add a service record with parts, edit it for 24 hours, void it with a reason, keep the parts catalogue |
+| Admin | Approve, reject or suspend repair shops, enable or disable users and change their roles, read and filter the audit log, void service records |
+| Everyone logged in | A dashboard with what needs their attention, and a profile page to change their name and password |
+
+How it works: one page (`index.html`) with `#/...` routes; product QR codes point to `/passport/{code}`, which serves the same page. The token is kept in the browser's local storage and sent as `Authorization: Bearer`; a 401 ends the session. Every value from the API is HTML-escaped before it is shown. Two small API additions came with it: `GET /api/v1/service-records` (a shop's own records) and `productId` on the public passport, so a shop that scans a QR code can add a record.
+
 ## Architecture
 
 A layered monolith, packaged by feature: controller → service → repository, DTOs at the edge, and entities never leave the service layer. More detail (layers inside a package, request flow) is in [docs/architecture.md](docs/architecture.md), use cases are in [docs/use-case.md](docs/use-case.md), and the full REST API with request and response examples is in [docs/api-contract.md](docs/api-contract.md).
@@ -106,9 +123,9 @@ A layered monolith, packaged by feature: controller → service → repository, 
 
 ```mermaid
 flowchart TB
-    browser["Clients: Swagger UI, Postman, any HTTP client<br/>(phone camera opens the public passport via QR)"]
+    browser["Browser: LifeLedger website, Swagger UI, Postman<br/>(phone camera opens /passport/{code} via QR)"]
 
-    subgraph container["Spring Boot container (Docker) — /api/v1 + Swagger UI"]
+    subgraph container["Spring Boot container (Docker) — website + /api/v1 + Swagger UI"]
         direction TB
         security["Security filter chain<br/>JwtAuthenticationFilter · URL rules · @PreAuthorize · owner checks"]
 
@@ -353,7 +370,7 @@ erDiagram
 ### Security rules
 
 - **Stateless JWT (HMAC-SHA, HS256 to HS512 depending on the secret length):** the token carries the user id, email, roles and a random `jti`. `JwtAuthenticationFilter`, one link in the security filter chain, checks the signature, expiry and the `revoked_tokens` list. It then re-reads the user, so a disabled account is locked out immediately and new roles (such as REPAIR_SHOP after approval) apply without logging in again.
-- **Public:** register, login, `GET /categories`, `GET /passport/{code}` (not `/full`), `GET /repair-shops`, Swagger UI, `/actuator/health`, `/info` and `/prometheus`. Everything else needs a token.
+- **Public:** the website's static files, register, login, `GET /categories`, `GET /passport/{code}` (not `/full`), `GET /repair-shops`, Swagger UI, `/actuator/health`, `/info` and `/prometheus`. Everything else needs a token.
 - **Role-based access at three levels:** URL rules (`/api/v1/admin/**` is ADMIN only); method-level `@PreAuthorize` on role-specific endpoints (only a SELLER registers products, only REPAIR_SHOP adds service records, REPAIR_SHOP or ADMIN add parts, SELLER or BUYER apply for a shop, ADMIN suspends shops); and ownership rules (owner, approved shop, grant holder) in the services.
 - 401 and 403 from the filter chain are ProblemDetail JSON, like every other error. Login says only "Invalid email or password", and an unknown email takes as long to reject as a wrong password.
 - Passwords are BCrypt-hashed and need 8-72 characters with a letter and a digit. Emails are stored lower-case. Expired revoked-token rows are purged hourly.

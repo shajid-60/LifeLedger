@@ -54,8 +54,9 @@ public class SecurityConfig {
                         // "/passport/*" is one path segment: the public view, never ".../full"
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories", "/api/v1/passport/*",
                                 "/api/v1/repair-shops", "/api/v1/repair-shops/*").permitAll()
-                        // "/" only redirects to Swagger UI (RootRedirectConfig)
-                        .requestMatchers(HttpMethod.GET, "/").permitAll()
+                        // The website's static files; its pages call the API with the user's token (WebsiteConfig)
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/passport/*", "/assets/**",
+                                "/favicon.svg").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers("/error").permitAll()
