@@ -44,8 +44,8 @@ public class ProductController {
     private final String passportBaseUrl;
 
     /**
-     * @param passportBaseUrl where the public passport is served, e.g. the frontend's origin;
-     *                        empty means "this API" ({@code <current host>/api/v1/passport/{code}})
+     * @param passportBaseUrl where the public passport page is served;
+     *                        empty means this app's website ({@code <current host>/passport/{code}})
      */
     public ProductController(ProductService service, QrCodeGenerator qrCodes,
                              @Value("${lifeledger.passport.base-url:}") String passportBaseUrl) {
@@ -112,7 +112,7 @@ public class ProductController {
     private String passportUrl(String publicCode) {
         UriComponentsBuilder base = StringUtils.hasText(passportBaseUrl)
                 ? UriComponentsBuilder.fromUriString(passportBaseUrl)
-                : ServletUriComponentsBuilder.fromCurrentContextPath().path("/api/v1");
+                : ServletUriComponentsBuilder.fromCurrentContextPath();
         return base.path("/passport/{code}").buildAndExpand(publicCode).toUriString();
     }
 }

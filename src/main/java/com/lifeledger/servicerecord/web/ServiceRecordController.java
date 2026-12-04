@@ -56,6 +56,15 @@ public class ServiceRecordController {
         return service.listForProduct(productId, pageable);
     }
 
+    @Operation(summary = "List your own shop's service records (approved REPAIR_SHOP)",
+            description = "Newest service first; voided records are included with voided=true")
+    @PreAuthorize("hasRole('REPAIR_SHOP')")
+    @GetMapping("/service-records")
+    public Page<ServiceRecordResponse> listOwnShop(
+            @PageableDefault(size = 20, sort = "serviceDate", direction = Sort.Direction.DESC) Pageable pageable) {
+        return service.listForOwnShop(pageable);
+    }
+
     @Operation(summary = "Get one service record (creating shop, owner, share holder, ADMIN)")
     @GetMapping("/service-records/{id}")
     public ServiceRecordResponse get(@PathVariable Long id) {

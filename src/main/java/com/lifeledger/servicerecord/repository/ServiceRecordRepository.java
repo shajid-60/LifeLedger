@@ -17,6 +17,9 @@ public interface ServiceRecordRepository extends JpaRepository<ServiceRecord, Lo
 
     Page<ServiceRecord> findByProductId(Long productId, Pageable pageable);
 
+    /** A repair shop's own records (GET /service-records). */
+    Page<ServiceRecord> findByRepairShopId(Long repairShopId, Pageable pageable);
+
     /** Every record of a product, voided included, newest service first (timeline). */
     List<ServiceRecord> findByProductIdOrderByServiceDateDescIdDesc(Long productId);
 

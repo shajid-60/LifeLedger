@@ -6,9 +6,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,10 +33,21 @@ class SecurityRulesTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void rootUrl_redirectsToSwaggerUiWithoutLogin() throws Exception {
+    void website_isServedWithoutLogin() throws Exception {
         mockMvc.perform(get("/"))
-                .andExpect(status().isFound())
-                .andExpect(header().string(HttpHeaders.LOCATION, "/swagger-ui/index.html"));
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("index.html"));
+        mockMvc.perform(get("/index.html"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("LifeLedger")));
+        // QR codes point here; it serves the same single page
+        mockMvc.perform(get("/passport/{code}", "LLANYTHING00"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+        mockMvc.perform(get("/assets/js/app.js"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/assets/css/app.css"))
+                .andExpect(status().isOk());
     }
 
     @Test
