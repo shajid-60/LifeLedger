@@ -42,7 +42,7 @@ flowchart LR
     c["controller<br/>REST, validation, DTOs in/out"] --> s["service<br/>business rules, @Transactional,<br/>ownership checks, publishes events"]
     s --> r["repository<br/>Spring Data JPA"]
     r --> d[("PostgreSQL")]
-    s -. "maps with" .-> m["mapper<br/>MapStruct"]
+    s -. "maps with" .-> m["mapper<br/>MapStruct or of(...)"]
     m -.-> dto["dto"]
     s -.-> dom["domain<br/>JPA entities"]
 ```
@@ -64,32 +64,36 @@ com.lifeledger
 ├── passport       QR, public and shared views, access grants              (M2)
 ├── servicerecord  service records, parts                                  (M3)
 ├── ownership      transfers (State pattern), ownership history, timeline  (M3)
-└── lookup         JDBC adapters over M1/M2 tables used by M3             (M3)
+└── lookup         adapters: M3's view of M1/M2 services                 (M3)
 ```
 
-`lookup` lets M3 run before M1/M2 publish their services. M3 depends only on the interfaces `ProductDirectory`, `UserDirectory`, `RepairShopDirectory` and `WarrantyDirectory`. When `RepairShopQueryService`, `ProductAccessService`, `ProductService.changeOwner` and `AccessGrantService.revokeAll` exist, the matching `Jdbc*` class body is replaced with a call to them, and M3's services stay unchanged.
+M3 depends only on the small interfaces in `lookup` (`ProductDirectory`, `UserDirectory`, `RepairShopDirectory`, `WarrantyDirectory`). Each is implemented by an adapter that calls the owning module's service (`ProductService`, `AccessGrantService`, `WarrantyService`, `UserService`, `RepairShopService`). This let M3 be built and tested before M1 and M2 existed; when they were merged, only the adapters changed and M3's services stayed the same (Adapter pattern).
 
 ## Cross-module contracts
 
-| From → To | Contract | Agreed |
+| From → To | Contract | Implemented by |
 |---|---|---|
-| M1 → M3 | `RepairShopQueryService.isApproved(shopId)` | Day 2 |
-| M1 → M2, M3 | `CurrentUserProvider`, `AuditableEvent` (M2/M3 publish, M1's `AuditEventListener` stores) | Day 2 |
-| M2 → M3 | `ProductAccessService.canViewHistory(productId, user)` | Day 4 |
-| M3 → M2 | Completing a transfer calls `ProductService.changeOwner(...)` and `AccessGrantService.revokeAll(productId)` in one transaction | Day 6 |
+| M1 → M3 | `RepairShopQueryService.isApproved(shopId)`, `findApprovedShopIdByManager(userId)` | `RepairShopService` |
+| M1 → M2, M3 | `CurrentUserProvider`, `AuditableEvent` (M2/M3 publish, M1 stores) | `SecurityContextCurrentUserProvider`, `AuditEventListener` |
+| M2 → M3 | `ProductAccessService.canViewHistory(productId, userId)` | `AccessGrantService` |
+| M2 → M3 | `ProductRegisteredEvent` opens the first ownership-history row | `InitialOwnerListener` |
+| M3 → M2 | Completing a transfer calls `ProductService.changeOwner(...)` and `AccessGrantService.revokeAll(productId)` in one transaction | `OwnershipTransferService` via `ProductDirectoryAdapter` |
 
 ## Design patterns
 
 | Pattern | Where | Owner |
 |---|---|---|
-| Strategy | `ProductValidationStrategy` → `LaptopValidationStrategy`, `DesktopValidationStrategy` | M2 |
-| Factory / Registry | `ValidationStrategyRegistry` picks a strategy from an injected `Map<String, ProductValidationStrategy>` | M2 |
+| Strategy | `ProductValidationStrategy` → `LaptopValidationStrategy`, `DesktopValidationStrategy`; `ProductValidator` picks the bean named by the category | M2 |
 | State | `TransferState` → `PendingState`, `AcceptedState`, `CompletedState`, `RejectedState`, `CancelledState` | M3 |
-| Observer | `ApplicationEventPublisher` + `AuditEventListener` | M1 (listener), M2 + M3 (publishers) |
+| Singleton | Each `TransferState` class has one shared `INSTANCE` (private constructor); Spring beans are singletons | M3, all |
+| Factory | `TimelineEventFactory` creates each kind of timeline event | M3 |
+| Proxy | `CachingQrCodeGenerator` caches QR images in front of `ZxingQrCodeGenerator` | M2 |
+| Observer | `ApplicationEventPublisher` + `AuditEventListener`; `ProductRegisteredEvent` + `InitialOwnerListener` | M1 (listener), M2 + M3 (publishers) |
 | Chain of Responsibility | `JwtAuthenticationFilter` in the Spring Security filter chain | M1 |
-| Builder | `PassportView` and response DTOs with `@Builder` | M2 |
+| Adapter | `lookup.*Adapter` classes translate M3's interfaces to M1/M2 services | M3 |
 | Repository | Spring Data JPA repositories per aggregate | All |
-| DTO + Mapper | MapStruct mappers; entities never leave the service layer | All |
+| DTO + Mapper | Request/response records; `ServiceRecordMapper` (MapStruct) and static `of(...)` factories; entities never leave the service layer | All |
+| Builder | `Jwts.builder()`, `UriComponentsBuilder` | M1, M2 |
 
 ## Ownership transfer state machine (M3)
 

@@ -4,8 +4,8 @@ import java.util.Optional;
 
 /**
  * Cross-module contract (M1 → M3): read-only questions about repair shops.
- * M3's ServiceRecordService codes against this interface; M1 provides the
- * implementation once the repair_shops table exists (Day 5).
+ * M3 reaches it through {@code lookup.RepairShopDirectoryAdapter}; implemented by
+ * {@link com.lifeledger.repairshop.service.RepairShopService}.
  */
 public interface RepairShopQueryService {
 

@@ -1,6 +1,6 @@
 # LifeLedger — Entity Relationship Diagram
 
-Status: **draft for team sign-off** (freeze by end of Day 2). After the freeze, any change needs a new Flyway migration and a reviewed PR.
+Status: **final, implemented in v1.0.0** by the Flyway migrations `V1__init_schema.sql` and `V2__reference_data.sql`. Any change needs a new Flyway migration and a reviewed PR.
 
 15 tables. Owners: **M1** Shahriar (identity), **M2** Ariful (product), **M3** Majharul (service & ownership).
 

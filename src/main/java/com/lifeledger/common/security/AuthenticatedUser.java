@@ -6,7 +6,7 @@ import java.util.Set;
 
 /**
  * The principal stored in the SecurityContext for every authenticated request.
- * M1's JWT filter (Day 4) creates it from the token's claims.
+ * {@code JwtAuthenticationFilter} creates it after checking the token and re-reading the user.
  *
  * @param id    users.id
  * @param email users.email (also the JPA auditing "created_by" value)

@@ -47,7 +47,27 @@ jobs:
     concurrency:
       group: deploy-production
       cancel-in-progress: false
+    env:
+      APP_URL: ${{ vars.RENDER_APP_URL }}
     steps:
+      # How long the running version has been up, read from the public Prometheus endpoint.
+      # A free Render instance may be asleep: the first requests wake it (can take 1-2 minutes).
+      - name: Note the running version
+        if: env.APP_URL != ''
+        run: |
+          uptime=""
+          for attempt in 1 2 3 4; do
+            uptime=$(curl -fsS -m 150 "$APP_URL/actuator/prometheus" | awk '/^process_uptime_seconds/ {print int($2)}' || true)
+            [ -n "$uptime" ] && break
+            echo "App not answering yet (attempt $attempt), it may be waking up"
+          done
+          if [ -z "$uptime" ]; then
+            echo "::error::$APP_URL is not reachable before the deploy"
+            exit 1
+          fi
+          echo "Running version is up for ${uptime}s"
+          echo "UPTIME_BEFORE=${uptime}" >> "$GITHUB_ENV"
+
       - name: Trigger Render deploy
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
@@ -59,20 +79,23 @@ jobs:
           curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
           echo "Render deploy triggered for ${GITHUB_SHA::7}"
 
-      # Optional smoke test: set the repository variable RENDER_APP_URL (e.g. https://lifeledger.onrender.com)
-      - name: Wait until the new version is healthy
-        if: vars.RENDER_APP_URL != ''
-        env:
-          APP_URL: ${{ vars.RENDER_APP_URL }}
+      # Optional smoke test (needs the repository variable RENDER_APP_URL): succeeds only once
+      # the app has restarted on the new version (its uptime drops) and reports UP. If Render's
+      # build fails, the old version keeps running, the uptime never drops and this step fails.
+      - name: Wait until the new version is live and healthy
+        if: env.APP_URL != ''
         run: |
-          # Give Render time to start building, then poll health for up to 15 minutes
-          sleep 60
-          for i in $(seq 1 84); do
-            if curl -fsS "$APP_URL/actuator/health" | grep -q '"status":"UP"'; then
-              echo "Live and healthy: $APP_URL"
-              exit 0
-            fi
+          last=$UPTIME_BEFORE
+          for i in $(seq 1 90); do
             sleep 10
+            now=$(curl -fsS -m 60 "$APP_URL/actuator/prometheus" | awk '/^process_uptime_seconds/ {print int($2)}' || true)
+            if [ -n "$now" ] && [ "$now" -lt "$last" ]; then
+              if curl -fsS -m 60 "$APP_URL/actuator/health" | grep -q '"status":"UP"'; then
+                echo "New version is live and healthy at $APP_URL (restarted ${now}s ago)"
+                exit 0
+              fi
+            fi
+            [ -n "$now" ] && last=$now
           done
-          echo "::error::$APP_URL/actuator/health did not report UP within 15 minutes"
+          echo "::error::$APP_URL did not restart on the new version within 15 minutes; check the Render deploy logs"
           exit 1
