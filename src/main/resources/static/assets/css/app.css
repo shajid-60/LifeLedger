@@ -338,3 +338,8 @@ dialog.modal::backdrop { background: rgba(15, 23, 42, .45); }
 .bar-fill.ok { background: var(--ok); }
 .bar-fill.warn { background: var(--gold); }
 .bar-fill.bad { background: var(--bad); }
+.bar-value { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* ---------- profile: what each role allows ---------- */
+.role-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.role-list li { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: baseline; font-size: .94rem; }

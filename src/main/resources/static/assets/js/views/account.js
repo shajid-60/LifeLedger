@@ -157,7 +157,7 @@ export async function dashboard({ el }) {
               has('SELLER') ? html`<a class="btn" href="#/products/new">Register a product</a>` : '')}
         </div>
         ${has('ADMIN') && audit.ok
-          ? html`<div class="card"><div class="card-head"><div><h2>Latest activity</h2><p>From the audit log.</p></div><a href="#/admin/audit">Audit log</a></div>
+          ? html`<div class="card"><div class="card-head"><div><h2>Latest activity</h2><p>From the audit log.</p></div><a href="#/admin">Admin overview</a></div>
               <div class="table-wrap"><table class="table"><tbody>${pageOf(audit.value).items.map((a) => html`
                 <tr><td><b>${titleCase(a.action)}</b><div class="small muted">${a.actorEmail || 'system'}</div></td><td class="small muted nowrap">${fmtDateTime(a.occurredAt)}</td></tr>`)}</tbody></table></div></div>`
           : html`<div class="card"><div class="card-head"><div><h2>Transfers</h2><p>Devices moving to or from you.</p></div><a href="#/transfers">All transfers</a></div>
@@ -170,6 +170,13 @@ export async function dashboard({ el }) {
     </div>`);
   on(el, 'click', 'tr[data-href]', (e, row) => navigate(row.dataset.href));
 }
+
+const ROLE_HELP = {
+  ADMIN: 'Approve repair shops, manage accounts and roles, read the audit log and see every product.',
+  SELLER: 'Register products, add warranties, share full history and transfer ownership.',
+  BUYER: 'Receive products by transfer and view full histories that owners share with you.',
+  REPAIR_SHOP: 'Add, correct and void service records for any product by its code.',
+};
 
 export async function profile({ el }) {
   const me = await get('/auth/me');
@@ -188,14 +195,21 @@ export async function profile({ el }) {
         </div>
       </div>
       <div class="card">
+        <div class="card-head"><div><h2>What your roles let you do</h2><p>An admin changes roles. The Repair shop role comes from an approved application.</p></div></div>
+        <div class="card-body"><ul class="role-list">${me.roles.map((r) => html`<li>${roleBadges([r])}<span>${ROLE_HELP[r] || ''}</span></li>`)}</ul>
+          ${me.roles.includes('REPAIR_SHOP') ? '' : html`<p class="small muted mt">Run a repair shop? <a href="#/shop">Apply to become one</a>.</p>`}</div>
+      </div>
+      <div class="card">
         <div class="card-head"><div><h2>Change password</h2><p>You stay logged in on this device.</p></div></div>
         <div class="card-body">
           <form class="form" data-form="password" novalidate>
             ${formError()}
+            ${field('Current password', html`<input type="password" name="currentPassword" autocomplete="current-password" required>`)}
             <div class="form-grid">
-              ${field('Current password', html`<input type="password" name="currentPassword" autocomplete="current-password" required>`)}
               ${field('New password', html`<input type="password" name="newPassword" autocomplete="new-password" minlength="8" maxlength="72" required>`, 'At least 8 characters, one letter and one digit.')}
+              ${field('Repeat new password', html`<input type="password" name="confirmPassword" autocomplete="new-password" maxlength="72" required>`)}
             </div>
+            <label class="check"><input type="checkbox" data-show-passwords> Show passwords</label>
             <div class="form-actions"><button class="btn" type="submit">Change password</button></div>
           </form>
         </div>
@@ -218,6 +232,14 @@ export async function profile({ el }) {
     e.preventDefault();
     clearFormError(form);
     const v = values(form, { emptyAsNull: false });
+    if (v.newPassword !== v.confirmPassword) {
+      showFormError(form, { fieldErrors: { confirmPassword: 'Does not match the new password.' } });
+      return;
+    }
+    if (v.newPassword && v.newPassword === v.currentPassword) {
+      showFormError(form, { fieldErrors: { newPassword: 'Choose a password different from the current one.' } });
+      return;
+    }
     try {
       await busy(form.querySelector('[type=submit]'), async () => {
         await put('/auth/me', { name: me.name, currentPassword: v.currentPassword, newPassword: v.newPassword });
@@ -225,5 +247,8 @@ export async function profile({ el }) {
         toast('Your password was changed.');
       });
     } catch (err) { showFormError(form, err); }
+  });
+  on(el, 'change', '[data-show-passwords]', (e, box) => {
+    for (const input of el.querySelectorAll('[data-form=password] input[name$="assword"]')) input.type = box.checked ? 'text' : 'password';
   });
 }
