@@ -2,7 +2,7 @@
 spring:
   flyway:
     # db/seed holds M3's repeatable demo data (accounts, products, service history); dev only
-    locations: classpath:db/migration,classpath:db/seed
+    locations: classpath:db/migration,classpath:db/seed,classpath:db/showcase
   jpa:
     show-sql: true
     properties:
