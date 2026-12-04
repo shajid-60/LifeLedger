@@ -12,7 +12,7 @@ const CODE_PATTERN = /^[A-Za-z0-9]{6,20}$/;
 function lookupForm(id = 'lookup') {
   return html`
     <form class="lookup" data-form="${id}" role="search">
-      <input id="${id}-code" name="code" aria-label="Passport code" placeholder="Passport code, e.g. LL7K2M9QXH4R" autocomplete="off" maxlength="20" required>
+      <input id="${id}-code" name="code" aria-label="Passport code" placeholder="Passport code, e.g. LLK7M2Q9XH4R" autocomplete="off" maxlength="20" required>
       <button class="btn lg" type="submit">Check</button>
     </form>`;
 }
@@ -22,7 +22,7 @@ function bindLookup(el) {
     e.preventDefault();
     const code = form.code.value.trim().toUpperCase();
     if (!CODE_PATTERN.test(code)) {
-      toast('A passport code has 6–20 letters and digits, like LL7K2M9QXH4R.', 'bad');
+      toast('A passport code has 6–20 letters and digits, like LLK7M2Q9XH4R.', 'bad');
       form.code.focus();
       return;
     }
@@ -36,56 +36,86 @@ const ICON = {
   qr: raw('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>'),
 };
 
+const EXAMPLE_CODE = 'LLK7M2Q9XH4R';
+const CHECK = raw('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>');
+const ARROW = raw('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>');
+
+function passportPreview() {
+  const services = [
+    ['21 Oct 2025', 'Inspection', 'Pre-sale inspection, all checks passed', 'TechCare Service Centre'],
+    ['8 Apr 2025', 'Repair', 'Battery replaced with a genuine 54Wh pack', 'TechCare Service Centre'],
+    ['12 Mar 2024', 'Maintenance', 'Fans cleaned, thermal compound replaced', 'TechCare Service Centre'],
+  ];
+  return html`
+    <div class="preview" aria-label="Example device passport">
+      <div class="preview-head">
+        <div><div class="kicker">Device passport</div><div class="preview-title">Dell Latitude 7440</div></div>
+        <span class="preview-chip">Laptop</span>
+      </div>
+      <div class="preview-code"><span class="mono">${EXAMPLE_CODE}</span><span class="verified">${CHECK} Verified</span></div>
+      <div class="preview-stats">
+        <div><span>Services</span><b>3</b></div>
+        <div><span>Last service</span><b>21 Oct 2025</b></div>
+        <div><span>Warranty</span><b class="ok-text">To Feb 2027</b></div>
+      </div>
+      <ol class="preview-timeline">${services.map(([date, type, text, shop]) => html`
+        <li><span class="t-dot"></span><div><div class="t-top"><b>${type}</b><span>${date}</span></div><p>${text}</p><small>${shop}</small></div></li>`)}
+      </ol>
+      <div class="float-chip">${CHECK}<div><b>Ownership transferred</b><small>Accepted by the buyer · 15 Jul 2025</small></div></div>
+    </div>`;
+}
+
 export async function home({ el }) {
   const user = session.user();
   render(el, html`
     <section class="hero">
       <div class="hero-inner">
-        <div>
-          <span class="eyebrow">Digital product passports</span>
-          <h1>Know the <em>real history</em> of a laptop before you buy it.</h1>
+        <div class="hero-copy">
+          <a class="pill" href="/passport/${EXAMPLE_CODE}"><span class="pill-tag">Live</span> See a real device passport ${ARROW}</a>
+          <h1>Know the <span class="accent">real history</span> of a device before you buy it.</h1>
           <p class="lead">LifeLedger gives every laptop and desktop a digital passport. Approved repair shops record each service, owners hand devices over through a checked transfer, and anyone can scan the QR code to see a verified summary.</p>
           ${lookupForm('hero')}
-          <div class="cta">
-            ${user
-              ? html`<a class="btn" href="#/dashboard">Go to your dashboard</a>`
-              : html`<a class="btn" href="#/register">Create a free account</a><a class="btn secondary" href="#/login">Log in</a>`}
-          </div>
+          <ul class="hero-points">
+            <li>${CHECK} No account needed to check</li>
+            <li>${CHECK} Serial numbers stay private</li>
+            <li>${CHECK} Records from approved shops only</li>
+          </ul>
         </div>
-        <div class="hero-card" aria-label="Example passport">
-          <div class="passport-card card" style="box-shadow:none">
-            <div class="passport-top">
-              <div class="kicker">Device passport · example</div>
-              <h2 style="font-size:1.45rem;margin-top:6px">Dell XPS 13 9340</h2>
-              <div class="code">LL7K2M9QXH4R</div>
-            </div>
-            <div class="passport-stats">
-              <div><div class="label">Services</div><div class="value">3</div></div>
-              <div><div class="label">Last service</div><div class="value" style="font-size:1rem">15 Jun 2026</div></div>
-              <div><div class="label">Warranty</div><div class="value" style="font-size:1rem">Covered</div></div>
-            </div>
-            <div class="card-body">${passportLabelBadges(['VERIFIED_SERVICE_HISTORY', 'UNDER_WARRANTY'])}</div>
-          </div>
+        <div class="hero-visual">${passportPreview()}</div>
+      </div>
+      <div class="brands" aria-label="Device brands">
+        <span class="brands-label">Passports for devices from</span>
+        <span>Dell</span><span>HP</span><span>Lenovo</span><span>Apple</span><span>ASUS</span><span>Acer</span>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="section">
+        <span class="section-eyebrow">Why LifeLedger</span>
+        <h2>Trust you can check</h2>
+        <p class="sub">Second-hand devices change hands with nothing but the seller's word. LifeLedger turns that into a record nobody can quietly edit.</p>
+        <div class="grid grid-3">
+          <div class="card feature"><div class="icon">${ICON.shield}</div><h3>Verified service history</h3>
+            <p>Only repair shops approved by an admin can add service records. Mistakes are voided with a reason, never deleted, so corrections stay visible.</p></div>
+          <div class="card feature"><div class="icon">${ICON.swap}</div><h3>Safe ownership transfer</h3>
+            <p>The seller offers the device, the buyer accepts, the seller completes. Ownership, history and access move together in one step.</p></div>
+          <div class="card feature"><div class="icon">${ICON.qr}</div><h3>Scan a QR, see the truth</h3>
+            <p>Every device carries a QR code. Scanning it opens a public passport with services and warranty status, never the serial number or owner.</p></div>
         </div>
       </div>
     </section>
 
-    <section class="section">
-      <h2>Trust you can check</h2>
-      <p class="sub">Second-hand devices change hands with nothing but the seller's word. LifeLedger turns that into a record nobody can quietly edit.</p>
-      <div class="grid grid-3">
-        <div class="card feature"><div class="icon">${ICON.shield}</div><h3>Verified service history</h3>
-          <p>Only repair shops approved by an admin can add service records. Mistakes are voided with a reason, never deleted, so corrections stay visible.</p></div>
-        <div class="card feature"><div class="icon">${ICON.swap}</div><h3>Safe ownership transfer</h3>
-          <p>The seller starts a transfer, the buyer accepts it, the seller completes it. Ownership, history and access change in one step.</p></div>
-        <div class="card feature"><div class="icon">${ICON.qr}</div><h3>Scan a QR, see the truth</h3>
-          <p>Every device has a QR code. Scanning it opens a public passport with services and warranty status, but never the serial number or the owner.</p></div>
-      </div>
+    <section class="section facts">
+      <div><b>0</b><span>service records ever deleted. A mistake is voided with a reason and stays visible.</span></div>
+      <div><b>24 h</b><span>for a shop to correct a record. After that it is locked for good.</span></div>
+      <div><b>3 steps</b><span>to hand over a device: offer, accept, complete. No one can take it.</span></div>
+      <div><b>1 scan</b><span>to see a device's verified service dates and warranty, no login needed.</span></div>
     </section>
 
     <section class="section">
-      <h2>How it works</h2>
-      <p class="sub">Four roles, one shared record.</p>
+      <span class="section-eyebrow">How it works</span>
+      <h2>Four roles, one shared record</h2>
+      <p class="sub">Each person adds only what they can vouch for.</p>
       <div class="grid grid-4 steps">
         <div class="card"><div class="who">Seller</div><h3>Register the device</h3><p>Add brand, model and serial number. Each category checks its own rules. Print the QR code.</p></div>
         <div class="card"><div class="who">Repair shop</div><h3>Record every service</h3><p>Apply once, get approved by an admin, then add repairs, maintenance and inspections with the parts used.</p></div>
@@ -95,9 +125,17 @@ export async function home({ el }) {
     </section>
 
     <section class="section">
-      <div class="card card-body row" style="justify-content:space-between">
-        <div><h2>Looking for a trusted repair shop?</h2><p class="muted">Every shop in the directory was approved by an admin.</p></div>
-        <a class="btn secondary" href="#/shops">Browse repair shops</a>
+      <div class="cta-panel">
+        <div>
+          <h2>Selling a laptop? Give the buyer proof.</h2>
+          <p>Register it in a minute, get its QR code, and let its service history speak for it.</p>
+        </div>
+        <div class="cta-actions">
+          ${user
+            ? html`<a class="btn lg" href="#/dashboard">Go to your dashboard</a>`
+            : html`<a class="btn lg" href="#/register">Create a free account</a>`}
+          <a class="btn secondary lg" href="#/shops">Find a repair shop</a>
+        </div>
       </div>
     </section>`);
   bindLookup(el);
