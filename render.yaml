@@ -1,0 +1,46 @@
+# Render Blueprint: the whole Render setup as code (web service + PostgreSQL, Singapore, free plan).
+# Create it from the Render Dashboard: New -> Blueprint -> pick this repository. Render reads this file,
+# asks for the values marked "sync: false", and creates both resources.
+#
+# Deploys are triggered by the CI/CD pipeline (deploy hook after build-test and docker-build pass on main),
+# so Render's own auto-deploy is off. Copy the service's deploy hook into the GitHub secret RENDER_DEPLOY_HOOK_URL.
+services:
+  - type: web
+    name: lifeledger
+    runtime: docker
+    region: singapore
+    plan: free
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      # postgresql://user:password@host:5432/lifeledger, turned into the JDBC settings at startup
+      # by DatabaseUrlEnvironmentPostProcessor
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lifeledger-db
+          property: connectionString
+      # base64-encoded 256-bit random value (about 44 characters; the app needs at least 32)
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRATION
+        value: PT1H
+      # the first ADMIN account, created at startup if missing; entered in the Dashboard, never committed
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: lifeledger-db
+    databaseName: lifeledger
+    user: lifeledger
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+    # only services in this Render account can connect (private network)
+    ipAllowList: []
