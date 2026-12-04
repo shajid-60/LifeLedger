@@ -108,6 +108,14 @@ public class ServiceRecordService {
         return page.map(record -> mapper.toResponse(record, shopNames.get(record.getRepairShopId())));
     }
 
+    /** The calling manager's approved shop's records, voided included. */
+    public Page<ServiceRecordResponse> listForOwnShop(Pageable pageable) {
+        Long shopId = shops.findApprovedShopIdByManager(currentUser.currentUserId())
+                .orElseThrow(() -> new ForbiddenException("Only an approved repair shop has service records"));
+        String shopName = shops.findNames(Set.of(shopId)).get(shopId);
+        return records.findByRepairShopId(shopId, pageable).map(record -> mapper.toResponse(record, shopName));
+    }
+
     public ServiceRecordResponse get(Long id) {
         ServiceRecord record = load(id);
         AuthenticatedUser user = currentUser.currentUser();

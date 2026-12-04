@@ -81,6 +81,7 @@ public class PassportService {
         List<LocalDate> serviceDates = summaries.stream().filter(s -> !s.voided()).map(Summary::serviceDate).toList();
         boolean underWarranty = productWarranties.stream().anyMatch(w -> w.isActiveOn(today));
         return new PublicPassportResponse(
+                product.getId(),
                 product.getPublicCode(),
                 product.getBrand(),
                 product.getModel(),

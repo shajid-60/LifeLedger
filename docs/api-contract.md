@@ -1,6 +1,6 @@
 # LifeLedger — API Contract
 
-Status: **final, implemented in v1.0.0.** All 50 endpoints below exist in the code (checked against the controllers). A change needs a reviewed PR that updates this file.
+Status: **final, implemented in v1.0.0;** v1.0.3 added `GET /service-records` and `productId` on the public passport for the website. All 51 endpoints below exist in the code (checked against the controllers). A change needs a reviewed PR that updates this file.
 
 10 controllers. Full CRUD on 4 entities: Product, Warranty, ServiceRecord, RepairShop. All paths start with `/api/v1`.
 
@@ -137,6 +137,7 @@ Errors: unknown email → `404`; not a BUYER, or yourself → `400`; already hol
 
 ```json
 {
+  "productId": 5,
   "publicCode": "LL7K2M9QXH4R",
   "brand": "Dell",
   "model": "XPS 13 9340",
@@ -153,7 +154,9 @@ Errors: unknown email → `404`; not a BUYER, or yourself → `400`; already hol
 
 `GET /passport/{publicCode}/full` → `{ "product": {...}, "owner": { "id", "name" }, "labels": [...], "warranties": [...], "serviceRecords": [...], "ownershipHistory": [...], "timeline": [...] }`, using the same item shapes as the endpoints above and M3's below. No active grant → `403`.
 
-`GET /products/{id}/qr?size=300` → `image/png` (size clamped to 128-1024) encoding `<base>/passport/{publicCode}`.
+`productId` lets an approved repair shop that scanned the QR code add a service record; every product endpoint still checks ownership or a grant.
+
+`GET /products/{id}/qr?size=300` → `image/png` (size clamped to 128-1024) encoding `<host>/passport/{publicCode}`, the website's passport page (`lifeledger.passport.base-url` overrides the host).
 
 ## Member 3 — Service History & Ownership
 
@@ -161,6 +164,7 @@ Errors: unknown email → `404`; not a BUYER, or yourself → `400`; already hol
 |---|---|---|---|
 | ServiceRecordController | `POST /products/{productId}/service-records` | REPAIR_SHOP (APPROVED) | With parts list; 403 if shop not approved |
 | ServiceRecordController | `GET /products/{productId}/service-records` | Owner, share holder, ADMIN | Voided records shown with a label |
+| ServiceRecordController | `GET /service-records` | REPAIR_SHOP (APPROVED) | Your own shop's records, paged, voided included |
 | ServiceRecordController | `GET /service-records/{id}`, `PUT /service-records/{id}` | Creating shop | PUT only within 24 h; audited |
 | ServiceRecordController | `DELETE /service-records/{id}` | Creating shop, ADMIN | Voids with reason; never hard-deletes |
 | PartController | `GET /parts` | Authenticated | Part catalogue |

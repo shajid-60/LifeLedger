@@ -122,6 +122,24 @@ class ServiceRecordApiTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void listOwnShop_returnsOnlyThisShopsRecords_othersGet403() throws Exception {
+        createRecord();
+        TestUser otherManager = data.user("REPAIR_SHOP");
+        data.repairShop(otherManager.id(), "APPROVED");
+
+        mockMvc.perform(get("/api/v1/service-records").with(as(shopManager)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].productId").value(productId))
+                .andExpect(jsonPath("$.content[0].repairShop.id").value(shopId));
+        mockMvc.perform(get("/api/v1/service-records").with(as(otherManager)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0));
+        mockMvc.perform(get("/api/v1/service-records").with(as(owner)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void list_withoutLogin_returns401() throws Exception {
         mockMvc.perform(get("/api/v1/products/{id}/service-records", productId))
                 .andExpect(status().isUnauthorized());
