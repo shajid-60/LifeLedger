@@ -6,6 +6,10 @@ server:
 spring:
   jpa:
     show-sql: false
+  flyway:
+    # db/showcase fills the live site with sample shops, devices and service histories
+    # (no admin account). Set FLYWAY_LOCATIONS=classpath:db/migration to leave it out.
+    locations: ${FLYWAY_LOCATIONS:classpath:db/migration,classpath:db/showcase}
 
 logging:
   level:
