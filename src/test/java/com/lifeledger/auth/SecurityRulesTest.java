@@ -31,6 +31,13 @@ class SecurityRulesTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void rootUrl_redirectsToSwaggerUiWithoutLogin() throws Exception {
+        mockMvc.perform(get("/"))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION, "/swagger-ui/index.html"));
+    }
+
+    @Test
     void fullPassportAndOtherApis_needLogin_401AsProblemDetail() throws Exception {
         mockMvc.perform(get("/api/v1/passport/{code}/full", "LLANYTHING00"))
                 .andExpect(status().isUnauthorized())
