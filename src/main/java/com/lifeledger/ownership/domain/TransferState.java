@@ -17,6 +17,11 @@ import java.time.Instant;
  *
  * Every other action throws {@link InvalidStateTransitionException} (HTTP 409). The default
  * methods below reject everything; each state overrides only what it allows.
+ *
+ * <p>Singleton pattern: a state object holds no data (the transfer passes itself in), so each
+ * state class has exactly one shared instance ({@code PendingState.INSTANCE}, private
+ * constructor), handed out by {@link TransferStatus#state()}. Thousands of transfers share five
+ * objects instead of creating a new one every time a row is loaded.
  */
 public interface TransferState {
 
