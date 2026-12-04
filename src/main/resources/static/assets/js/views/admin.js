@@ -7,6 +7,95 @@ import {
 import { navigate, reload } from '../nav.js';
 
 const SHOP_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'];
+const ROLES = ['ADMIN', 'SELLER', 'BUYER', 'REPAIR_SHOP'];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Number of matching rows, read from a one-item page; null if the call failed. */
+async function count(path, params) {
+  try {
+    return pageOf(await get(`${path}${qs({ ...params, size: 1 })}`)).totalElements;
+  } catch {
+    return null;
+  }
+}
+
+/** Label, count and a bar sized against the largest value in the group. */
+function barList(rows, href) {
+  const max = Math.max(1, ...rows.map((r) => r.value ?? 0));
+  return html`<ul class="bar-list">${rows.map((r) => html`
+    <li><a href="${href(r.key)}">
+      <span class="bar-label">${r.label}</span>
+      <span class="bar-track"><span class="bar-fill ${r.tone || ''}" style="width:${r.value ? Math.max(2, Math.round((r.value / max) * 100)) : 0}%"></span></span>
+      <span class="bar-value">${r.value ?? '—'}</span>
+    </a></li>`)}</ul>`;
+}
+
+/** The admin overview: accounts, repair shops and recent activity at a glance, each linking to its list. */
+export async function overview({ el }) {
+  const now = Date.now();
+  const since = (ms) => new Date(now - ms).toISOString();
+  const [total, disabled, roleCounts, shopCounts, lastDay, lastWeek, recent] = await Promise.all([
+    count('/admin/users'),
+    count('/admin/users', { enabled: false }),
+    Promise.all(ROLES.map((role) => count('/admin/users', { role }))),
+    Promise.all(SHOP_STATUSES.map((status) => count('/admin/repair-shops', { status }))),
+    count('/admin/audit-events', { from: since(DAY_MS) }),
+    count('/admin/audit-events', { from: since(7 * DAY_MS) }),
+    get(`/admin/audit-events${qs({ size: 100, from: since(7 * DAY_MS) })}`).then(pageOf, () => null),
+  ]);
+  const pending = shopCounts[0];
+
+  const byAction = {};
+  for (const e of recent?.items ?? []) byAction[e.action] = (byAction[e.action] || 0) + 1;
+  const topActions = Object.entries(byAction).sort((a, b) => b[1] - a[1]).slice(0, 6);
+
+  render(el, html`
+    <div class="stack">
+      <div class="page-head"><div><h1>Admin overview</h1><p>Accounts, repair shops and recent activity. Every number links to the full list.</p></div>
+        <div class="actions"><button class="btn secondary" data-refresh>Refresh</button></div></div>
+      ${pending ? html`<div class="notice warn"><b>${pending}</b> repair shop application${pending > 1 ? 's are' : ' is'} waiting for a decision. <a href="#/admin/shops?status=PENDING">Review now</a></div>` : ''}
+      <div class="grid grid-4">
+        <div class="card stat"><span class="label">Accounts</span><span class="value">${total ?? '—'}</span><a href="#/admin/users">Manage users</a></div>
+        <div class="card stat"><span class="label">Disabled accounts</span><span class="value">${disabled ?? '—'}</span><a href="#/admin/users?enabled=false">View disabled</a></div>
+        <div class="card stat"><span class="label">Events, last 24 h</span><span class="value">${lastDay ?? '—'}</span><a href="#/admin/audit">Audit log</a></div>
+        <div class="card stat"><span class="label">Events, last 7 days</span><span class="value">${lastWeek ?? '—'}</span><a href="#/admin/audit">Audit log</a></div>
+      </div>
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-head"><div><h2>Accounts by role</h2><p>An account can have more than one role.</p></div></div>
+          <div class="card-body">${barList(ROLES.map((r, i) => ({ key: r, label: ROLE_LABELS[r], value: roleCounts[i] })),
+            (r) => `#/admin/users?role=${r}`)}</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h2>Repair shops by status</h2><p>Only approved shops can add service records.</p></div></div>
+          <div class="card-body">${barList(SHOP_STATUSES.map((s, i) => ({
+            key: s, label: titleCase(s), value: shopCounts[i],
+            tone: s === 'PENDING' ? 'warn' : s === 'APPROVED' ? 'ok' : 'bad',
+          })), (s) => `#/admin/shops?status=${s}`)}</div>
+        </div>
+      </div>
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-head"><div><h2>Most common actions</h2>
+            <p>${recent && recent.totalElements > recent.items.length
+              ? `In the latest ${recent.items.length} of ${recent.totalElements} events this week.` : 'This week.'}</p></div></div>
+          <div class="card-body">${topActions.length
+            ? barList(topActions.map(([a, n]) => ({ key: a, label: titleCase(a), value: n })), (a) => `#/admin/audit?action=${a}`)
+            : html`<p class="muted">No activity in the last 7 days.</p>`}</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h2>Latest activity</h2><p>Newest first.</p></div><a href="#/admin/audit">Audit log</a></div>
+          ${recent?.items.length
+            ? html`<div class="table-wrap"><table class="table"><tbody>${recent.items.slice(0, 8).map((a) => html`
+                <tr><td><b>${titleCase(a.action)}</b><div class="small muted">${a.actorEmail || 'system'} · ${entityLink(a)}</div></td>
+                <td class="small muted nowrap">${fmtDateTime(a.occurredAt)}</td></tr>`)}</tbody></table></div>`
+            : emptyState('No recent activity', 'Changes made in the last 7 days appear here.')}
+        </div>
+      </div>
+    </div>`);
+
+  on(el, 'click', '[data-refresh]', () => reload());
+}
 
 export async function shops({ el, query }) {
   const status = SHOP_STATUSES.includes(query.get('status')) ? query.get('status') : 'PENDING';
