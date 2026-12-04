@@ -171,12 +171,32 @@ function renderHeader(path) {
 function renderFooter() {
   render(document.getElementById('site-footer'), html`
     <div class="footer-inner">
-      <span>LifeLedger · digital product passports · CSE 3220 Software Engineering Lab</span>
-      <nav aria-label="Footer">
+      <div class="footer-brand">
+        <a class="brand" href="#/">${LOGO}<span>LifeLedger</span></a>
+        <p>Digital passports for laptops and desktops: verified service history, warranties and owners behind one QR code.</p>
+      </div>
+      <nav class="footer-col" aria-label="Product">
+        <h4>Product</h4>
+        <a href="#/passport">Check a passport</a>
         <a href="#/shops">Repair shops</a>
-        <a href="/swagger-ui/index.html">API documentation</a>
-        <a href="https://github.com/shajid-60/LifeLedger" rel="noopener">GitHub</a>
+        <a href="#/register">Create an account</a>
       </nav>
+      <nav class="footer-col" aria-label="For business">
+        <h4>For business</h4>
+        <a href="#/shop">Become a repair shop</a>
+        <a href="#/products/new">Register a device</a>
+        <a href="#/login">Log in</a>
+      </nav>
+      <nav class="footer-col" aria-label="Developers">
+        <h4>Developers</h4>
+        <a href="/swagger-ui/index.html">API documentation</a>
+        <a href="/actuator/health">Service status</a>
+        <a href="https://github.com/shajid-60/LifeLedger" rel="noopener">Source code</a>
+      </nav>
+    </div>
+    <div class="footer-bottom">
+      <span>© ${new Date().getFullYear()} LifeLedger</span>
+      <span>CSE 3220 Software Engineering Lab · Khulna University of Engineering &amp; Technology</span>
     </div>`);
 }
 
