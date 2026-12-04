@@ -8,6 +8,30 @@ A digital product passport for laptops and desktops. Every device gets a public 
 - **Admins** approve repair shops, manage users and read the audit log.
 - **Anyone** can scan a device's QR code and see its public passport without an account.
 
+| | |
+|---|---|
+| **Live app** | https://lifeledger-6koc.onrender.com (Swagger UI: https://lifeledger-6koc.onrender.com/swagger-ui/index.html) |
+| **Repository** | https://github.com/shajid-60/LifeLedger |
+| **Team** | Shahriar Abdullah (M1), Ariful Islam Sheikh (M2), Majharul Shajid (M3) |
+
+The free Render plan sleeps after 15 minutes without traffic; the first request then takes 1-2 minutes.
+
+## Project requirements
+
+| Requirement (CSE 3220) | Where it is met |
+|---|---|
+| Registration, login/logout, BCrypt, roles ADMIN / SELLER / BUYER | `auth`, `user` packages; [M1](#m1-identity-and-security) |
+| Role-based access, URL and method level | `SecurityConfig` URL rules + `@PreAuthorize`; `MethodSecurityTest`, `SecurityRulesTest` |
+| REST API: ≥5 controllers, CRUD on ≥3 entities, status codes, global exception handling | 13 controllers, 50 endpoints; CRUD on Product, Warranty, ServiceRecord, RepairShop; `GlobalExceptionHandler` returns RFC 7807 ProblemDetail |
+| PostgreSQL, ≥6 tables, 1:M / M:1 / M:M, JPA | 15 tables, Flyway; [ER diagram](#er-diagram) |
+| ≥20 unit tests (service layer) and ≥10 integration tests (controller layer), run in CI | 241 tests: Mockito service tests (`AuthServiceTest`, `RepairShopServiceTest`, `ServiceRecordServiceTest`, `OwnershipTransferServiceTest`, …) and MockMvc + Testcontainers API tests; 95% instruction coverage (JaCoCo) |
+| Dockerfile + docker-compose, env vars, `docker compose up --build` | [Quick start](#quick-start); no credentials in the code |
+| `main` protected, `develop`, feature branches, PR with ≥1 approval | [Team workflow](#team-workflow), [CI/CD pipeline](#cicd-pipeline) |
+| GitHub Actions: build, test, deploy to Render from `main` | `.github/workflows/ci-cd.yml`; [CI/CD pipeline](#cicd-pipeline) |
+| Deployed on Render, publicly accessible | link above; [Deployment](#deployment-render) |
+| Design patterns | [Design patterns](#design-patterns) |
+| Bonus: Actuator, Prometheus, Grafana dashboard | [Monitoring](#monitoring-bonus) |
+
 ## Tech stack
 
 | Area | Choice |
@@ -48,7 +72,7 @@ docker compose up -d db
 ./mvnw verify
 ```
 
-This runs the unit tests and the integration tests. The integration tests start a throwaway PostgreSQL 16 container, so Docker must be running. The coverage report is written to `target/site/jacoco/index.html`. CI runs the same command on every pull request.
+This runs all 241 tests: unit tests of the services (JUnit 5 + Mockito, no database) and integration tests of the controllers (MockMvc through the real security chain, against a throwaway PostgreSQL 16 container from Testcontainers), so Docker must be running. The coverage report is written to `target/site/jacoco/index.html`. CI runs the same command on every pull request.
 
 New integration tests should extend `com.lifeledger.support.AbstractIntegrationTest`. It provides MockMvc with the real security chain, `as(user)` to log a request in, and `data.*` helpers that insert users, products, shops, grants, warranties and parts with unique values.
 
@@ -433,12 +457,12 @@ flowchart LR
     pr["Pull request to develop or main"] --> bt
     push["Push to develop or main<br/>(a merged PR)"] --> bt
     bt["build-test<br/>JDK 21 · ./mvnw verify<br/>unit + Testcontainers integration tests<br/>JaCoCo report uploaded"]
-    bt -- "main only, tests green" --> dep["deploy<br/>POST to the Render deploy hook<br/>then wait for /actuator/health = UP"]
+    bt -- "main only, tests green" --> dep["deploy<br/>POST to the Render deploy hook<br/>then wait for the restart and /actuator/health = UP"]
     dep --> render["Render web service<br/>(Docker image from this repo)"]
 ```
 
 1. **build-test** runs on every pull request and on every push to `develop` and `main`. It builds the jar and runs every test, including the integration tests against a real PostgreSQL 16 in Testcontainers. The test and coverage reports are uploaded as an artifact. Branch protection makes this check required, so a PR can't be merged while it's red.
-2. **deploy** runs only for a push to `main` (that is, a merged release PR) and only if `build-test` passed. It calls Render's deploy hook (repository secret `RENDER_DEPLOY_HOOK_URL`). Render then builds the `Dockerfile` and replaces the running version. If the repository variable `RENDER_APP_URL` is set, the job waits until `/actuator/health` reports `UP`. Render's own auto-deploy is off, so untested code never reaches production.
+2. **deploy** runs only for a push to `main` (that is, a merged release PR) and only if `build-test` passed. It notes how long the running version has been up, calls Render's deploy hook (repository secret `RENDER_DEPLOY_HOOK_URL`), and Render builds the `Dockerfile` and replaces the running version. The job then waits until the app has **restarted on the new version** (its uptime on `/actuator/prometheus` drops) and `/actuator/health` reports `UP`; if Render's build fails, the old version keeps running and the job fails. The live check needs the repository variable `RENDER_APP_URL`. Render's own auto-deploy is off, so untested code never reaches production.
 
 **Branch protection.** `main` and `develop` are protected: no direct pushes, a pull request with at least one approval from another member, the `build-test` check must pass, and the rules apply to admins too. Work flows `feature/*` → `develop` (PR) → `main` (release PR) → automatic deploy.
 
@@ -456,7 +480,7 @@ The app runs on Render as a **Docker web service** with a **Render PostgreSQL** 
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the first ADMIN account, created at startup if missing |
 | `PORT` | set by Render; the app listens on it |
 
-Health check path: `/actuator/health`. Flyway creates the schema on the first start. The free plan sleeps after 15 minutes without traffic, so the first request after a pause takes about a minute.
+Health check path: `/actuator/health`. Flyway creates the schema on the first start. The free plan sleeps after 15 minutes without traffic, so the first request after a pause takes 1-2 minutes.
 
 To recreate the deployment: create the Postgres database, then a Web Service from this repository (language Docker, branch `main`, auto-deploy off) with the variables above. Copy its deploy hook into the GitHub secret `RENDER_DEPLOY_HOOK_URL`.
 

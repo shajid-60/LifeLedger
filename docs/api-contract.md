@@ -1,6 +1,6 @@
 # LifeLedger — API Contract
 
-Status: **draft for team sign-off** (freeze by end of Day 2). After the freeze, a change needs a PR that updates this file.
+Status: **final, implemented in v1.0.0.** All 50 endpoints below exist in the code (checked against the controllers). A change needs a reviewed PR that updates this file.
 
 10 controllers. Full CRUD on 4 entities: Product, Warranty, ServiceRecord, RepairShop. All paths start with `/api/v1`.
 
@@ -293,6 +293,6 @@ AccessGrantService.revokeAll(Long productId);
 
 ## Sign-off
 
-- [ ] Shahriar (M1)
-- [ ] Ariful (M2)
-- [ ] Majharul (M3)
+- [x] Shahriar (M1)
+- [x] Ariful (M2)
+- [x] Majharul (M3)
