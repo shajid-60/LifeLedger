@@ -25,7 +25,7 @@ The free Render plan sleeps after 15 minutes without traffic; the first request 
 | Role-based access, URL and method level | `SecurityConfig` URL rules + `@PreAuthorize`; `MethodSecurityTest`, `SecurityRulesTest` |
 | REST API: ≥5 controllers, CRUD on ≥3 entities, status codes, global exception handling | 13 controllers, 51 endpoints; CRUD on Product, Warranty, ServiceRecord, RepairShop; `GlobalExceptionHandler` returns RFC 7807 ProblemDetail |
 | PostgreSQL, ≥6 tables, 1:M / M:1 / M:M, JPA | 15 tables, Flyway; [ER diagram](#er-diagram) |
-| ≥20 unit tests (service layer) and ≥10 integration tests (controller layer), run in CI | 279 tests: Mockito service tests (`AuthServiceTest`, `ProductServiceTest`, `AccessGrantServiceTest`, `RepairShopServiceTest`, `ServiceRecordServiceTest`, `OwnershipTransferServiceTest`, …) and MockMvc + Testcontainers API tests; 96% instruction coverage (JaCoCo) |
+| ≥20 unit tests (service layer) and ≥10 integration tests (controller layer), run in CI | 303 tests: Mockito service tests (`AuthServiceTest`, `ProductServiceTest`, `AccessGrantServiceTest`, `PassportServiceTest`, `WarrantyServiceTest`, `RepairShopServiceTest`, `ServiceRecordServiceTest`, `OwnershipTransferServiceTest`, …) and MockMvc + Testcontainers API tests; 96% instruction coverage (JaCoCo) |
 | Dockerfile + docker-compose, env vars, `docker compose up --build` | [Quick start](#quick-start); no credentials in the code |
 | `main` protected, `develop`, feature branches, PR with ≥1 approval | [Team workflow](#team-workflow), [CI/CD pipeline](#cicd-pipeline) |
 | GitHub Actions: build, test, deploy to Render from `main` | `.github/workflows/ci-cd.yml`; [CI/CD pipeline](#cicd-pipeline) |
@@ -76,7 +76,7 @@ docker compose up -d db
 ./mvnw verify
 ```
 
-This runs all 279 tests: unit tests of the services (JUnit 5 + Mockito, no database) and integration tests of the controllers (MockMvc through the real security chain, against a throwaway PostgreSQL 16 container from Testcontainers), so Docker must be running. The coverage report is written to `target/site/jacoco/index.html`. CI runs the same command on every pull request.
+This runs all 303 tests: unit tests of the services (JUnit 5 + Mockito, no database) and integration tests of the controllers (MockMvc through the real security chain, against a throwaway PostgreSQL 16 container from Testcontainers), so Docker must be running. The coverage report is written to `target/site/jacoco/index.html`. CI runs the same command on every pull request.
 
 New integration tests should extend `com.lifeledger.support.AbstractIntegrationTest`. It provides MockMvc with the real security chain, `as(user)` to log a request in, and `data.*` helpers that insert users, products, shops, grants, warranties and parts with unique values.
 
