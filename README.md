@@ -25,7 +25,7 @@ The free Render plan sleeps after 15 minutes without traffic; the first request 
 | Role-based access, URL and method level | `SecurityConfig` URL rules + `@PreAuthorize`; `MethodSecurityTest`, `SecurityRulesTest` |
 | REST API: ≥5 controllers, CRUD on ≥3 entities, status codes, global exception handling | 13 controllers, 51 endpoints; CRUD on Product, Warranty, ServiceRecord, RepairShop; `GlobalExceptionHandler` returns RFC 7807 ProblemDetail |
 | PostgreSQL, ≥6 tables, 1:M / M:1 / M:M, JPA | 15 tables, Flyway; [ER diagram](#er-diagram) |
-| ≥20 unit tests (service layer) and ≥10 integration tests (controller layer), run in CI | 243 tests: Mockito service tests (`AuthServiceTest`, `RepairShopServiceTest`, `ServiceRecordServiceTest`, `OwnershipTransferServiceTest`, …) and MockMvc + Testcontainers API tests; 95% instruction coverage (JaCoCo) |
+| ≥20 unit tests (service layer) and ≥10 integration tests (controller layer), run in CI | 279 tests: Mockito service tests (`AuthServiceTest`, `ProductServiceTest`, `AccessGrantServiceTest`, `RepairShopServiceTest`, `ServiceRecordServiceTest`, `OwnershipTransferServiceTest`, …) and MockMvc + Testcontainers API tests; 96% instruction coverage (JaCoCo) |
 | Dockerfile + docker-compose, env vars, `docker compose up --build` | [Quick start](#quick-start); no credentials in the code |
 | `main` protected, `develop`, feature branches, PR with ≥1 approval | [Team workflow](#team-workflow), [CI/CD pipeline](#cicd-pipeline) |
 | GitHub Actions: build, test, deploy to Render from `main` | `.github/workflows/ci-cd.yml`; [CI/CD pipeline](#cicd-pipeline) |
@@ -76,7 +76,7 @@ docker compose up -d db
 ./mvnw verify
 ```
 
-This runs all 243 tests: unit tests of the services (JUnit 5 + Mockito, no database) and integration tests of the controllers (MockMvc through the real security chain, against a throwaway PostgreSQL 16 container from Testcontainers), so Docker must be running. The coverage report is written to `target/site/jacoco/index.html`. CI runs the same command on every pull request.
+This runs all 279 tests: unit tests of the services (JUnit 5 + Mockito, no database) and integration tests of the controllers (MockMvc through the real security chain, against a throwaway PostgreSQL 16 container from Testcontainers), so Docker must be running. The coverage report is written to `target/site/jacoco/index.html`. CI runs the same command on every pull request.
 
 New integration tests should extend `com.lifeledger.support.AbstractIntegrationTest`. It provides MockMvc with the real security chain, `as(user)` to log a request in, and `data.*` helpers that insert users, products, shops, grants, warranties and parts with unique values.
 
@@ -469,21 +469,30 @@ M2 and M3 read the caller from `CurrentUserProvider`, which returns the `Authent
 
 ## CI/CD pipeline
 
-`.github/workflows/ci-cd.yml` (GitHub Actions) has two jobs:
+`.github/workflows/ci-cd.yml` (GitHub Actions) has four jobs:
 
 ```mermaid
 flowchart LR
     pr["Pull request to develop or main"] --> bt
     push["Push to develop or main<br/>(a merged PR)"] --> bt
     bt["build-test<br/>JDK 21 · ./mvnw verify<br/>unit + Testcontainers integration tests<br/>JaCoCo report uploaded"]
+    pr --> db
+    push --> db
+    db["docker-build<br/>build the production image<br/>start it against PostgreSQL, check health, website, 401"]
+    db -- "main only" --> dep
     bt -- "main only, tests green" --> dep["deploy<br/>POST to the Render deploy hook<br/>then wait for the restart and /actuator/health = UP"]
     dep --> render["Render web service<br/>(Docker image from this repo)"]
+    dep --> smoke["smoke-test<br/>Render and Railway: health, website,<br/>public API 200, protected API 401"]
     bt -. "main, green: Railway 'Wait for CI'" .-> railway["Railway service (bonus)<br/>(same Dockerfile)"]
 ```
 
 1. **build-test** runs on every pull request and on every push to `develop` and `main`. It builds the jar and runs every test, including the integration tests against a real PostgreSQL 16 in Testcontainers. The test and coverage reports are uploaded as an artifact. Branch protection makes this check required, so a PR can't be merged while it's red.
 2. **deploy** runs only for a push to `main` (that is, a merged release PR) and only if `build-test` passed. It notes how long the running version has been up, calls Render's deploy hook (repository secret `RENDER_DEPLOY_HOOK_URL`), and Render builds the `Dockerfile` and replaces the running version. The job then waits until the app has **restarted on the new version** (its uptime on `/actuator/prometheus` drops) and `/actuator/health` reports `UP`; if Render's build fails, the old version keeps running and the job fails. The live check needs the repository variable `RENDER_APP_URL`. Render's own auto-deploy is off, so untested code never reaches production.
-3. **Railway** (second platform, bonus) watches `main` through its GitHub integration and has **Wait for CI** on, so it deploys the same commit only after `build-test` has passed for it. See [Deployment on Railway](#deployment-on-railway-bonus).
+3. **docker-build** runs next to build-test on every pull request and push. It builds the production image from the `Dockerfile` and starts it with the `prod` profile against a fresh PostgreSQL 16 service, then checks that Flyway migrated, `/actuator/health` is UP, the website is served at `/` and the API answers 401 without a token. `deploy` needs both jobs, so a broken image never reaches Render.
+4. **smoke-test** runs after `deploy` on `main`, once for each platform: it checks that Render and Railway are healthy, serve the website, answer the public API and reject the protected API without a token. The URLs come from the repository variables `RENDER_APP_URL` and `RAILWAY_APP_URL`, with the live addresses as defaults.
+5. **Railway** (second platform, bonus) watches `main` through its GitHub integration and has **Wait for CI** on, so it deploys the same commit only after `build-test` has passed for it. See [Deployment on Railway](#deployment-on-railway-bonus).
+
+**Dependency updates.** [Dependabot](.github/dependabot.yml) checks Maven dependencies, GitHub Actions and the Dockerfile base images every Monday and opens pull requests into `develop`. Minor and patch updates are grouped into one pull request per ecosystem, and Java major versions are held back. These pull requests run the same pipeline and need the same review as any other change.
 
 **Branch protection.** `main` and `develop` are protected: no direct pushes, a pull request with at least one approval from another member, the `build-test` check must pass, and the rules apply to admins too. Work flows `feature/*` → `develop` (PR) → `main` (release PR) → automatic deploy.
 

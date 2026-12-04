@@ -37,11 +37,66 @@ jobs:
             target/site/jacoco/
           if-no-files-found: ignore
 
+  # The production image is built on every pull request and push, then started against a real
+  # PostgreSQL: a broken Dockerfile, a missing setting or an app that cannot start is caught here,
+  # before anything is deployed.
+  docker-build:
+    name: docker-build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: lifeledger
+          POSTGRES_USER: lifeledger
+          POSTGRES_PASSWORD: lifeledger
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lifeledger"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the production image (not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: lifeledger:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start the image like production does
+        run: |
+          docker run -d --name app --network host             -e SPRING_PROFILES_ACTIVE=prod             -e DB_URL=jdbc:postgresql://localhost:5432/lifeledger             -e DB_USERNAME=lifeledger -e DB_PASSWORD=lifeledger             -e JWT_SECRET="$(openssl rand -base64 48)"             lifeledger:ci
+
+      - name: App is healthy, serves the website and protects the API
+        run: |
+          for i in $(seq 1 36); do
+            curl -fsS -m 5 http://localhost:8080/actuator/health | grep -q '"status":"UP"' && break
+            sleep 5
+          done
+          curl -fsS http://localhost:8080/actuator/health | grep -q '"status":"UP"' || { echo "::error::container did not become healthy"; exit 1; }
+          curl -fsS http://localhost:8080/ | grep -q 'assets/js/app.js' || { echo "::error::website is not served at /"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/products)
+          [ "$code" = "401" ] || { echo "::error::expected 401 without a token, got $code"; exit 1; }
+          echo "Image starts with the prod profile, Flyway migrates, health is UP, website served, API protected"
+
+      - name: Container logs
+        if: always()
+        run: docker logs app 2>&1 | tail -n 80 || true
+
   # Continuous deployment: only for a push to main (= a merged release PR), and only after
   # build-test passed. Render's auto-deploy is off, so this job is the one way code reaches production.
   deploy:
     name: deploy
-    needs: build-test
+    needs: [build-test, docker-build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
@@ -99,3 +154,38 @@ jobs:
           done
           echo "::error::$APP_URL did not restart on the new version within 15 minutes; check the Render deploy logs"
           exit 1
+
+  # After a release: both live deployments answer correctly. Render was just redeployed by the
+  # job above; Railway deploys the same commit by itself once this workflow's checks pass
+  # ("Wait for CI"), so here it is checked for being up and serving the site.
+  smoke-test:
+    name: smoke-test (${{ matrix.platform }})
+    needs: deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: render
+            url: ${{ vars.RENDER_APP_URL || 'https://lifeledger-6koc.onrender.com' }}
+          - platform: railway
+            url: ${{ vars.RAILWAY_APP_URL || 'https://lifeledger-production.up.railway.app' }}
+    steps:
+      - name: Health, website, public and protected API
+        env:
+          SITE: ${{ matrix.url }}
+        run: |
+          url="${SITE%/}"
+          # a sleeping free instance can take 1-2 minutes to answer
+          for i in $(seq 1 18); do
+            curl -fsS -m 60 "$url/actuator/health" | grep -q '"status":"UP"' && break
+            sleep 10
+          done
+          curl -fsS -m 60 "$url/actuator/health" | grep -q '"status":"UP"' || { echo "::error::$url is not healthy"; exit 1; }
+          curl -fsS -m 60 "$url/" | grep -q 'assets/js/app.js' || { echo "::error::$url does not serve the website"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' -m 60 "$url/api/v1/categories")
+          [ "$code" = "200" ] || { echo "::error::public API answered $code"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' -m 60 "$url/api/v1/products")
+          [ "$code" = "401" ] || { echo "::error::expected 401 without a token, got $code"; exit 1; }
+          echo "$url: healthy, website served, public API open, protected API closed"
