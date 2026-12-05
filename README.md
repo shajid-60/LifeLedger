@@ -499,6 +499,7 @@ flowchart LR
 ## Deployment (Render)
 
 The app runs on Render as a **Docker web service** with a **Render PostgreSQL** database, both in the Singapore region.
+## Deployed URL - https://lifeledger-6koc.onrender.com/#/
 
 | Environment variable | Value |
 |---|---|
